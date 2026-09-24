@@ -1,0 +1,32 @@
+[Unit]
+Description=ScamHunt CTF scheduler (Celery beat)
+After=network-online.target redis-server.service
+Wants=network-online.target redis-server.service
+
+[Service]
+Type=simple
+User=scamhunt
+Group=scamhunt
+WorkingDirectory=/opt/scamhunt/backend
+EnvironmentFile=/etc/scamhunt/scamhunt.env
+Environment=PYTHONPATH=/opt/scamhunt/backend:/opt/scamhunt/worker
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/scamhunt/venv/bin/celery -A scamhunt_worker.celery_app beat --loglevel=INFO --schedule=/var/lib/scamhunt/celerybeat-schedule
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+StateDirectory=scamhunt
+
+[Install]
+WantedBy=multi-user.target

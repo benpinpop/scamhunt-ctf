@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import ctf_picker, score_chart %}
+{% block title %}{{ hunter.username }}{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/scorechart.js') }}?v={{ app_version }}" defer></script>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Hunter</p>
+    <h1 class="page-title">{{ hunter.username }}</h1>
+  </div>
+  {{ ctf_picker(ctf, ctfs, 'leaderboard.hunter', {'username': hunter.username}) }}
+</div>
+
+{% if ctf %}
+<div class="grid grid-3">
+  <section class="card stat"><p class="stat-label">Rank</p><p class="stat-value">{% if standing %}#{{ standing.rank }}{% else %}—{% endif %}</p>
+    <p class="muted small">of {{ total_hunters }}</p></section>
+  <section class="card stat"><p class="stat-label">Score</p><p class="stat-value">{{ standing.score if standing else 0 }}</p></section>
+  <section class="card stat"><p class="stat-label">Active submissions</p><p class="stat-value">{{ standing.submissions if standing else 0 }}</p></section>
+</div>
+
+<section class="card">
+  <h2 class="card-title">{{ hunter.username }}'s score over time · {{ ctf.name }}</h2>
+  {{ score_chart(url_for('leaderboard.api_history', ctf=ctf.id, users=hunter.id),
+                 hunter.username ~ "'s cumulative score over time", single=true) }}
+</section>
+{% endif %}
+<p><a href="{{ url_for('leaderboard.index', ctf=ctf.id if ctf else none) }}">← Back to the leaderboard</a></p>
+{% endblock %}

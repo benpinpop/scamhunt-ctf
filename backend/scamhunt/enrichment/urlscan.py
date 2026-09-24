@@ -1,0 +1,145 @@
+"""Minimal URLScan.io API client (search, result, scan).
+
+    GET  /api/v1/search/?q=page.domain:(...)   existing scans of the domain
+    GET  /api/v1/result/<uuid>/                full result; 404 while a scan runs
+    POST /api/v1/scan/                         submit a new scan
+
+429 responses raise RateLimited with URLScan's reset hint so the worker
+waits exactly as long as it's told to.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from . import PermanentError, RateLimited, ScanRejected, TransientError
+
+USER_AGENT = "ScamHunt-CTF/1.0 (+self-hosted threat-intel CTF)"
+
+
+def _session():
+    import requests
+
+    return requests.Session()
+
+
+class URLScanClient:
+    def __init__(self, api_key: str, *, base_url: str = "https://urlscan.io", timeout: float = 20, session=None):
+        if not api_key:
+            raise ValueError("URLScan API key is required")
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self.session = session or _session()
+        self.session.headers.update({"API-Key": api_key, "User-Agent": USER_AGENT})
+
+    # -- plumbing ---------------------------------------------------------
+    def _request(self, method: str, path: str, **kwargs):
+        try:
+            response = self.session.request(method, self.base_url + path, timeout=self.timeout, **kwargs)
+        except Exception as exc:  # noqa: BLE001 - requests' exceptions, or any transport error
+            raise TransientError(f"URLScan unreachable ({type(exc).__name__})") from exc
+        if response.status_code == 429:
+            raise RateLimited("URLScan rate limit reached", retry_after=_retry_after(response.headers))
+        if response.status_code in (401, 403):
+            raise PermanentError(f"URLScan rejected the API key (HTTP {response.status_code})")
+        if response.status_code >= 500:
+            raise TransientError(f"URLScan server error (HTTP {response.status_code})")
+        return response
+
+    # -- API ----------------------------------------------------------------
+    def search_domain(self, domain: str) -> dict[str, Any]:
+        query = f'page.domain:("{domain}" OR "www.{domain}")'
+        response = self._request("GET", "/api/v1/search/", params={"q": query, "size": 100})
+        if response.status_code != 200:
+            raise PermanentError(f"URLScan search failed (HTTP {response.status_code}): {_message(response)}")
+        return response.json()
+
+    def get_result(self, uuid: str) -> dict[str, Any] | None:
+        """Full result JSON, or None while the scan is still running / if it was deleted."""
+        response = self._request("GET", f"/api/v1/result/{uuid}/")
+        if response.status_code in (404, 410):
+            return None
+        if response.status_code != 200:
+            raise TransientError(f"URLScan result fetch failed (HTTP {response.status_code})")
+        return response.json()
+
+    def submit_scan(self, url: str, visibility: str = "unlisted") -> str:
+        response = self._request("POST", "/api/v1/scan/", json={"url": url, "visibility": visibility})
+        if response.status_code == 400:
+            raise ScanRejected(f"URLScan refused to scan {url}: {_message(response)}")
+        if response.status_code != 200:
+            raise TransientError(f"URLScan scan submission failed (HTTP {response.status_code})")
+        uuid = (response.json() or {}).get("uuid")
+        if not uuid:
+            raise TransientError("URLScan scan submission returned no uuid")
+        return uuid
+
+
+# ----------------------------------------------------------------- helpers
+
+def _retry_after(headers) -> int:
+    for name in ("X-Rate-Limit-Reset-After", "Retry-After"):
+        value = headers.get(name)
+        if value:
+            try:
+                return int(float(value)) + 1
+            except ValueError:
+                continue
+    return 60
+
+
+def _message(response) -> str:
+    try:
+        data = response.json()
+    except Exception:  # noqa: BLE001
+        return (getattr(response, "text", "") or "")[:200]
+    return str(data.get("message") or data.get("description") or data)[:300]
+
+
+def parse_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def newest_result(search: dict | None, *, exclude: set[str] | None = None,
+                  before: datetime | None = None) -> dict | None:
+    """Most recent scan in a search response, ignoring `exclude` uuids and,
+    if given, anything scanned at/after `before`."""
+    best, best_time = None, None
+    for hit in (search or {}).get("results") or []:
+        uuid = hit.get("_id") or (hit.get("task") or {}).get("uuid")
+        if not uuid or (exclude and uuid in exclude):
+            continue
+        scanned = parse_time((hit.get("task") or {}).get("time"))
+        if before is not None and (scanned is None or scanned >= before):
+            continue
+        if best is None or (scanned and (best_time is None or scanned > best_time)):
+            best, best_time = hit, scanned
+    return best
+
+
+def hit_uuid(hit: dict) -> str | None:
+    return hit.get("_id") or (hit.get("task") or {}).get("uuid")
+
+
+def scan_time(result: dict | None) -> datetime | None:
+    return parse_time(((result or {}).get("task") or {}).get("time"))
+
+
+def screenshot_url(result: dict | None, uuid: str, base_url: str = "https://urlscan.io") -> str:
+    shot = ((result or {}).get("task") or {}).get("screenshotURL")
+    return shot or f"{base_url.rstrip('/')}/screenshots/{uuid}.png"
+
+
+def domain_age_days(data: dict | None) -> int | None:
+    """Apex-domain age at scan time (days), as URLScan reports it."""
+    page = (data or {}).get("page") or {}
+    for key in ("apexDomainAgeDays", "domainAgeDays"):
+        value = page.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+            return int(value)
+    return None

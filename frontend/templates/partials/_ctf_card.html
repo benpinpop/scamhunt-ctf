@@ -1,0 +1,32 @@
+{# Full CTF status card. Expects `ctf` (may be None). #}
+<section class="card ctf-card" aria-labelledby="ctf-card-title">
+  {% if not ctf %}
+    <h2 id="ctf-card-title" class="card-title">No active CTF</h2>
+    <p class="muted">An admin needs to create one before submissions can open.</p>
+  {% else %}
+    {% set phase = ctf.phase() %}
+    <div class="card-head">
+      <h2 id="ctf-card-title" class="card-title">{{ ctf.name }}</h2>
+      <span class="pill pill-{{ phase }}">{{ {'open': 'Open', 'upcoming': 'Upcoming', 'ended': 'Ended', 'unscheduled': 'Not scheduled', 'archived': 'Archived'}[phase] }}</span>
+    </div>
+
+    {% if phase == 'open' %}
+      <p class="countdown-label">Submissions close in</p>
+      <p class="countdown" data-countdown="{{ ctf.closes_at|isoutc }}" data-countdown-reload>{{ ctf.closes_at|localdt }}</p>
+    {% elif phase == 'upcoming' %}
+      <p class="countdown-label">Submissions open in</p>
+      <p class="countdown" data-countdown="{{ ctf.opens_at|isoutc }}" data-countdown-reload>{{ ctf.opens_at|localdt }}</p>
+    {% elif phase == 'ended' %}
+      <p class="countdown-label">This CTF has ended — final results are being tallied.</p>
+    {% else %}
+      <p class="countdown-label">The admins haven't set the submission window yet.</p>
+    {% endif %}
+
+    {% if ctf.opens_at and ctf.closes_at %}
+    <dl class="kv">
+      <div><dt>Opens</dt><dd>{{ ctf.opens_at|localdt }}</dd></div>
+      <div><dt>Closes</dt><dd>{{ ctf.closes_at|localdt }}</dd></div>
+    </dl>
+    {% endif %}
+  {% endif %}
+</section>

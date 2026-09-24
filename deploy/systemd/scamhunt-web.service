@@ -1,0 +1,41 @@
+[Unit]
+Description=ScamHunt CTF web application (gunicorn)
+Documentation=file:///opt/scamhunt/docs/deploy-debian12.md
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=scamhunt
+Group=scamhunt
+WorkingDirectory=/opt/scamhunt/backend
+EnvironmentFile=/etc/scamhunt/scamhunt.env
+Environment=PYTHONPATH=/opt/scamhunt/backend:/opt/scamhunt/worker
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=FLASK_APP=scamhunt.wsgi
+# Apply pending migrations and first-run seed (both idempotent) before starting.
+ExecStartPre=/opt/scamhunt/venv/bin/flask db upgrade
+ExecStartPre=/opt/scamhunt/venv/bin/flask seed
+ExecStart=/opt/scamhunt/venv/bin/gunicorn --config /opt/scamhunt/deploy/gunicorn.conf.py scamhunt.wsgi:app
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=30
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+StateDirectory=scamhunt
+
+[Install]
+WantedBy=multi-user.target

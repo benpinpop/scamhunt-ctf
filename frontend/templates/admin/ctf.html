@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}CTF · Admin{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/admin.js') }}?v={{ app_version }}" defer></script>{% endblock %}
+
+{% macro datetime_select(prefix, parts, label) %}
+  <fieldset class="dt-select" aria-label="{{ label }}">
+    <legend class="label">{{ label }}</legend>
+    <div class="dt-row">
+      <select class="input input-sm" name="{{ prefix }}_year" aria-label="{{ label }} year">
+        <option value=""></option>
+        {% for y in years %}<option value="{{ y }}" {% if parts and parts.year == y %}selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select>
+      <select class="input input-sm" name="{{ prefix }}_month" aria-label="{{ label }} month">
+        <option value=""></option>
+        {% for m, name in months %}<option value="{{ m }}" {% if parts and parts.month == m %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+      <select class="input input-sm" name="{{ prefix }}_day" aria-label="{{ label }} day">
+        <option value=""></option>
+        {% for d in range(1, 32) %}<option value="{{ d }}" {% if parts and parts.day == d %}selected{% endif %}>{{ d }}</option>{% endfor %}
+      </select>
+      <span class="dt-gap"></span>
+      <select class="input input-sm" name="{{ prefix }}_hour" aria-label="{{ label }} hour">
+        <option value=""></option>
+        {% for h in range(24) %}<option value="{{ h }}" {% if parts and parts.hour == h %}selected{% endif %}>{{ '%02d'|format(h) }}</option>{% endfor %}
+      </select>
+      <span>:</span>
+      <select class="input input-sm" name="{{ prefix }}_minute" aria-label="{{ label }} minute">
+        <option value=""></option>
+        {% for mi in range(60) %}<option value="{{ mi }}" {% if parts and parts.minute == mi %}selected{% endif %}>{{ '%02d'|format(mi) }}</option>{% endfor %}
+      </select>
+    </div>
+  </fieldset>
+{% endmacro %}
+
+{% block content %}
+<div class="page-head"><h1 class="page-title">CTF</h1></div>
+{% include "admin/_nav.html" %}
+
+{% if ctf %}
+<div class="grid grid-2">
+  <section class="card">
+    <h2 class="card-title">Active CTF</h2>
+    <form method="post" action="{{ url_for('admin.ctf_update') }}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field">
+        <label class="label" for="ctf-name">Name</label>
+        <input class="input" id="ctf-name" name="name" value="{{ ctf.name }}" maxlength="120" required>
+      </div>
+      <div class="field">
+        <label class="label" for="ctf-desc">Description <span class="muted">(optional)</span></label>
+        <textarea class="input" id="ctf-desc" name="description" rows="2">{{ ctf.description or '' }}</textarea>
+      </div>
+      <p class="hint">Times are in <strong>{{ tz }}</strong>. Submissions are accepted only between these times; participants see a countdown.</p>
+      {{ datetime_select('opens', opens, 'Submissions open') }}
+      {{ datetime_select('closes', closes, 'Submissions close') }}
+      <label class="check small"><input type="checkbox" name="unscheduled" value="1" {% if not ctf.opens_at %}checked{% endif %}>
+        <span>Not scheduled (closed until a window is set)</span></label>
+      <div><button class="btn btn-primary">Save</button></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">Status</h2>
+    {% include "partials/_ctf_card.html" %}
+    <hr class="sep">
+    <details class="danger-zone">
+      <summary>Archive this CTF and start a new one…</summary>
+      <ul class="bullets small">
+        <li>Every submission and score event stays stored under “{{ ctf.name }}” and remains viewable (leaderboard, exports).</li>
+        <li>Everyone's current score starts again from 0 in the new CTF. Accounts are not touched.</li>
+        <li>The current scoring configuration is carried over. The new CTF starts unscheduled.</li>
+      </ul>
+      <form method="post" action="{{ url_for('admin.ctf_archive') }}" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input class="input" name="new_name" placeholder="Name of the new CTF" required maxlength="120">
+        <input class="input" name="confirm" placeholder="Type ARCHIVE to confirm" required autocomplete="off">
+        <button class="btn btn-danger btn-sm">Archive and start new CTF</button>
+      </form>
+    </details>
+  </section>
+</div>
+{% else %}
+<section class="card">
+  <h2 class="card-title">No active CTF</h2>
+  <form method="post" action="{{ url_for('admin.ctf_archive') }}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="confirm" value="ARCHIVE">
+    <input class="input" name="new_name" placeholder="Name of the new CTF" required>
+    <button class="btn btn-primary btn-sm">Start a CTF</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2 class="card-title">Past CTFs</h2>
+  {% if not past %}<p class="muted">No past CTFs yet.</p>{% else %}
+  <table class="table"><thead><tr><th>Name</th><th>Window</th><th>Archived</th><th class="num">Submissions</th><th></th></tr></thead>
+    <tbody>
+    {% for c in past %}
+      <tr><td>{{ c.name }}</td><td class="small">{{ c.opens_at|localdt }} → {{ c.closes_at|localdt }}</td>
+        <td class="small">{{ c.archived_at|localdt }}</td><td class="num">{{ counts.get(c.id, 0) }}</td>
+        <td class="small nowrap"><a href="{{ url_for('leaderboard.index', ctf=c.id) }}">Leaderboard</a> ·
+          <a href="{{ url_for('admin.feed', ctf=c.id) }}">Submissions</a> ·
+          <a href="{{ url_for('admin.exports', ctf=c.id) }}">Exports</a></td></tr>
+    {% endfor %}
+    </tbody></table>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% set admin_links = [
+  ('admin.index', 'Overview', ('admin.index',)),
+  ('admin.feed', 'Submissions', ('admin.feed', 'admin.submission_detail')),
+  ('admin.users', 'Users', ('admin.users', 'admin.user_detail', 'admin.reset_user_password')),
+  ('admin.ctf_settings', 'CTF', ('admin.ctf_settings',)),
+  ('admin.scoring', 'Scoring', ('admin.scoring',)),
+  ('admin.audit_log', 'Audit log', ('admin.audit_log',)),
+  ('admin.exports', 'Exports', ('admin.exports',)),
+  ('admin.settings', 'Settings', ('admin.settings',)),
+] %}
+<nav class="subnav" aria-label="Admin sections">
+  {% for endpoint, label, active in admin_links %}
+  <a href="{{ url_for(endpoint) }}" {% if request.endpoint in active %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Run a ScamHunt Flask CLI command on a bare-metal install, as the scamhunt
+# user, with the production environment loaded.
+#
+#   sudo scamhunt-manage seed
+#   sudo scamhunt-manage create-admin alice
+#   sudo scamhunt-manage reset-password admin --generate
+#   sudo scamhunt-manage db current
+#
+# (Docker equivalent: docker compose exec web flask <command>)
+set -eu
+PREFIX=${SCAMHUNT_PREFIX:-/opt/scamhunt}
+cd "$PREFIX/backend"
+exec sudo -u scamhunt env \
+  SCAMHUNT_ENV_FILE=/etc/scamhunt/scamhunt.env \
+  PYTHONPATH="$PREFIX/backend:$PREFIX/worker" \
+  PYTHONDONTWRITEBYTECODE=1 \
+  FLASK_APP=scamhunt.wsgi \
+  "$PREFIX/venv/bin/flask" "$@"

@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import enrichment_badge, live_badge, status_badge, yesno, points as pts %}
+{% block title %}#{{ submission.id }} {{ submission.domain }} · Admin{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/admin.js') }}?v={{ app_version }}" defer></script>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Submission #{{ submission.id }} · {{ submission.ctf.name }}</p>
+    <h1 class="page-title mono break">{{ submission.domain }}</h1>
+    <p class="badges">{{ status_badge(submission.status) }} {{ enrichment_badge(submission.enrichment_status) }}
+      {% if submission.enrichment_status == 'complete' %}{{ live_badge(submission.dns_is_live) }}{% endif %}
+      {% if submission.domain_self_duplicate %}<span class="badge badge-muted">repeat by this user (domain scores 0)</span>{% endif %}
+      {% if other_finders %}<span class="badge badge-warn">{{ other_finders|length }} other submission(s) of this domain</span>{% endif %}</p>
+  </div>
+  <p class="score-inline">{{ pts(total) }} <span class="muted small">points</span></p>
+</div>
+{% include "admin/_nav.html" %}
+
+{% if submission.status == 'invalidated' %}
+<div class="notice notice-error"><strong>Invalidated</strong> {{ submission.invalidated_at|localdt }}
+  by {{ submission.invalidated_by.username if submission.invalidated_by else 'a deleted admin' }}: {{ submission.invalidation_reason }}</div>
+{% endif %}
+{% if submission.enrichment_last_error %}
+<div class="notice notice-warning"><strong>Last enrichment error</strong> (attempt {{ submission.enrichment_attempts }}):
+  <span class="mono small">{{ submission.enrichment_last_error }}</span></div>
+{% endif %}
+
+<div class="grid grid-2">
+  <section class="card">
+    <h2 class="card-title">Raw input</h2>
+    <dl class="kv">
+      <div><dt>User</dt><dd><a href="{{ url_for('admin.user_detail', user_id=submission.user_id) }}">{{ submission.user.username }}</a></dd></div>
+      <div><dt>Submitted</dt><dd>{{ submission.created_at|localdt('%Y-%m-%d %H:%M:%S %Z') }}</dd></div>
+      <div><dt>URL as entered</dt><dd class="mono break">{{ submission.site_url }}</dd></div>
+      <div><dt>Normalized domain</dt><dd class="mono">{{ submission.domain }}</dd></div>
+      <div><dt>Apex domain</dt><dd class="mono">{{ submission.apex_domain or '—' }}</dd></div>
+      <div><dt>Submitted from</dt><dd class="mono">{{ submission.submitted_ip or '—' }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">Enrichment</h2>
+    <dl class="kv">
+      <div><dt>Status</dt><dd>{{ submission.enrichment_status }} · {{ submission.enrichment_attempts }} failed attempt(s)</dd></div>
+      <div><dt>Enriched</dt><dd>{{ submission.enriched_at|localdt }}</dd></div>
+      <div><dt>Live (DNS)</dt><dd>{{ yesno(submission.dns_is_live) }} <span class="muted small">{{ submission.dns_checked_at|localdt }}</span></dd></div>
+      <div><dt>On URLScan before</dt><dd>{{ yesno(submission.found_on_urlscan) }}</dd></div>
+      <div><dt>Domain age</dt><dd>{% if submission.domain_age_days is not none %}{{ submission.domain_age_days }} days
+        {% if intel and intel.domain_age_source %}<span class="muted small">via {{ intel.domain_age_source }}</span>{% endif %}{% else %}unknown{% endif %}</dd></div>
+      {% if intel %}
+      <div><dt>URLScan state</dt><dd>{{ intel.urlscan_status }}{% if intel.last_error %} <span class="muted small">— {{ intel.last_error }}</span>{% endif %}</dd></div>
+      {% if intel.urlscan_uuid %}<div><dt>URLScan result</dt><dd><a href="{{ urlscan_base }}/result/{{ intel.urlscan_uuid }}/" target="_blank" rel="noopener noreferrer">{{ intel.urlscan_uuid }}</a></dd></div>{% endif %}
+      {% if intel.platform_scan_uuid %}<div><dt>Scan we submitted</dt><dd class="mono small">{{ intel.platform_scan_uuid }} ({{ intel.platform_scan_visibility }})</dd></div>{% endif %}
+      {% endif %}
+    </dl>
+    <form method="post" action="{{ url_for('admin.reenrich', submission_id=submission.id) }}" class="inline-actions">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="check small"><input type="checkbox" name="refresh_urlscan" value="1"> <span>also refresh cached URLScan / domain-age data</span></label>
+      <button class="btn btn-ghost btn-sm">Re-run enrichment</button>
+    </form>
+  </section>
+</div>
+
+{% if intel and intel.urlscan_screenshot_url %}
+<section class="card">
+  <h2 class="card-title">Screenshot <span class="muted small">(from URLScan — for quick visual triage)</span></h2>
+  <img class="screenshot" src="{{ intel.urlscan_screenshot_url }}" alt="URLScan screenshot of {{ submission.domain }}" loading="lazy" referrerpolicy="no-referrer">
+</section>
+{% endif %}
+
+<section class="card">
+  <h2 class="card-title">Wallets</h2>
+  {% if not submission.wallets %}<p class="muted">No wallets.</p>{% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Chain</th><th>Address</th><th>Validation</th><th>Flags</th><th class="num">Points</th><th></th></tr></thead>
+      <tbody>
+      {% for w in submission.wallets %}
+        <tr class="{{ 'row-muted' if w.status == 'invalidated' else '' }}">
+          <td>{{ chains.get(w.chain, w.chain) }}{% if w.detected_chain and w.detected_chain != w.chain %}<br><span class="muted small">detected {{ w.detected_chain }}</span>{% endif %}</td>
+          <td class="mono break small">{{ w.address }}{% if w.address_raw != w.address %}<br><span class="muted">entered: {{ w.address_raw }}</span>{% endif %}</td>
+          <td class="small">{% if w.is_valid %}<span class="badge badge-ok">valid</span>{% else %}<span class="badge badge-bad">invalid</span>{% endif %}
+            {{ w.validation_detail.format if w.validation_detail else '' }}</td>
+          <td class="small"><div class="badges">
+            {% if w.status == 'invalidated' %}<span class="badge badge-bad" title="{{ w.invalidation_reason or '' }}">invalidated</span>{% endif %}
+            {% if w.self_duplicate %}<span class="badge badge-muted">repeat by this user</span>{% endif %}
+            {% if wallet_finders.get(w.id) %}<span class="badge badge-warn">{{ wallet_finders[w.id] }} other user(s)</span>{% endif %}
+          </div></td>
+          <td class="num">{{ wallet_points.get(w.id, 0) }}</td>
+          <td>
+            <form method="post" action="{{ url_for('admin.wallet_action', wallet_id=w.id, action='reinstate' if w.status == 'invalidated' else 'invalidate') }}"
+                  class="inline-reason">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="next" value="{{ request.path }}">
+              {% if w.status == 'active' %}
+                <input class="input input-sm" name="reason" placeholder="Reason" required aria-label="Reason for invalidating this wallet">
+                <button class="btn btn-ghost btn-xs">Invalidate</button>
+              {% else %}
+                <button class="btn btn-ghost btn-xs">Reinstate</button>
+              {% endif %}
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+
+<div class="grid grid-2">
+  <section class="card">
+    <h2 class="card-title">Moderate</h2>
+    {% if submission.status == 'active' %}
+    <form method="post" action="{{ url_for('admin.invalidate', submission_id=submission.id) }}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ request.path }}">
+      <label class="label" for="inv-reason">Invalidate the whole submission</label>
+      <input class="input" id="inv-reason" name="reason" required placeholder="Reason (shown to the user)">
+      <button class="btn btn-danger btn-sm">Invalidate</button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('admin.reinstate', submission_id=submission.id) }}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ request.path }}">
+      <input class="input" name="reason" placeholder="Reason (optional)">
+      <button class="btn btn-primary btn-sm">Reinstate</button>
+    </form>
+    {% endif %}
+    <hr class="sep">
+    {% if submission.status == 'active' %}
+    <form method="post" action="{{ url_for('admin.edit_score', submission_id=submission.id) }}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ request.path }}">
+      <label class="label" for="new-total">Set this submission's total</label>
+      <div class="row-inline">
+        <input class="input input-narrow" id="new-total" name="total" type="number" value="{{ total }}" required>
+        <input class="input" name="reason" required placeholder="Reason">
+      </div>
+      <p class="hint">Recorded as an adjustment on top of the rule points, so it survives "rescore all";
+        invalidating the submission cancels it.</p>
+      <button class="btn btn-ghost btn-sm">Save score</button>
+    </form>
+    {% else %}
+    <p class="hint">Invalidated submissions score 0. Reinstate it to edit the score.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">Score ledger</h2>
+    {% if not events %}<p class="muted">No score events yet.</p>{% else %}
+    <table class="table table-compact">
+      <thead><tr><th>When</th><th>Component</th><th>Cause</th><th class="num">Δ</th></tr></thead>
+      <tbody>
+      {% for e in events %}
+        <tr title="{{ e.note or '' }}">
+          <td class="nowrap small">{{ e.created_at|localdt('%b %d %H:%M:%S') }}</td>
+          <td class="small">{{ e.component }}{% if e.wallet_id %} #{{ e.wallet_id }}{% endif %}</td>
+          <td class="small">{{ e.cause }}{% if e.created_by %} · {{ e.created_by.username }}{% endif %}{% if e.note %}<br><span class="muted">{{ e.note }}</span>{% endif %}</td>
+          <td class="num">{{ '%+d'|format(e.delta) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </section>
+</div>
+
+{% if other_finders %}
+<section class="card">
+  <h2 class="card-title">Other submissions of {{ submission.domain }} <span class="muted small">(duplicate across users — anti-collusion review)</span></h2>
+  <table class="table table-compact">
+    <tbody>
+    {% for other, username in other_finders %}
+      <tr><td class="small nowrap">{{ other.created_at|localdt('%b %d %H:%M:%S') }}</td>
+        <td><a href="{{ url_for('admin.submission_detail', submission_id=other.id) }}">#{{ other.id }}</a></td>
+        <td>{{ username }}{% if other.user_id == submission.user_id %} <span class="muted small">(same user)</span>{% endif %}</td>
+        <td class="small mono">{{ other.submitted_ip or '' }}</td>
+        <td class="small">{{ other.status }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2 class="card-title">Full enrichment payload</h2>
+  <details><summary>DNS result</summary><pre class="json">{{ submission.dns_result|tojson(indent=2) }}</pre></details>
+  {% if intel %}
+  <details><summary>URLScan result JSON</summary><pre class="json">{{ intel.urlscan_result_json|tojson(indent=2) }}</pre></details>
+  <details><summary>URLScan search response</summary><pre class="json">{{ intel.urlscan_search_json|tojson(indent=2) }}</pre></details>
+  <details><summary>RDAP / WHOIS</summary><pre class="json">{{ intel.whois_json|tojson(indent=2) }}</pre></details>
+  {% endif %}
+  <details><summary>Wallet validation detail</summary><pre class="json">{{ submission.wallets|map(attribute='validation_detail')|list|tojson(indent=2) }}</pre></details>
+  <details><summary>Score detail</summary><pre class="json">{{ submission.score_detail|tojson(indent=2) }}</pre></details>
+</section>
+
+{% if audit_entries %}
+<section class="card">
+  <h2 class="card-title">Audit trail</h2>
+  <table class="table table-compact"><tbody>
+  {% for a in audit_entries %}
+    <tr><td class="small nowrap">{{ a.created_at|localdt('%b %d %H:%M') }}</td><td class="small">{{ a.actor_username or 'system' }}</td>
+      <td class="small mono">{{ a.action }}</td><td class="small">{{ a.reason or '' }}</td></tr>
+  {% endfor %}
+  </tbody></table>
+</section>
+{% endif %}
+{% endblock %}

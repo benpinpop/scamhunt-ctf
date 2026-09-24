@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}{{ user.username }} · Admin{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/admin.js') }}?v={{ app_version }}" defer></script>{% endblock %}
+{% block content %}
+{% set is_self = user.id == current_user.id %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">User #{{ user.id }}</p>
+    <h1 class="page-title">{{ user.username }} {% if user.is_admin %}<span class="tag tag-accent">admin</span>{% endif %}</h1>
+  </div>
+  {% if ctf %}<a class="btn btn-ghost btn-sm" href="{{ url_for('admin.export_user', user_id=user.id, ctf=ctf.id) }}">Export submissions (.xlsx)</a>{% endif %}
+</div>
+{% include "admin/_nav.html" %}
+
+{% if user.is_deleted %}
+<div class="notice notice-warning">This account was deleted (anonymized) {{ user.deleted_at|localdt }}. Its submissions are kept.</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <section class="card">
+    <h2 class="card-title">Account</h2>
+    <dl class="kv">
+      <div><dt>Status</dt><dd>{% if user.is_deleted %}Deleted{% elif user.is_disabled %}Can't submit — {{ user.disabled_reason or 'no reason given' }}{% else %}Active{% endif %}</dd></div>
+      <div><dt>Score ({{ ctf.name if ctf else '—' }})</dt><dd class="strong">{{ total }}</dd></div>
+      <div><dt>Joined</dt><dd>{{ user.created_at|localdt }}</dd></div>
+      <div><dt>Last login</dt><dd>{{ user.last_login_at|localdt }} <span class="mono small muted">{{ user.last_login_ip or '' }}</span></dd></div>
+      <div><dt>Registered from</dt><dd class="mono small">{{ user.registration_ip or '—' }}</dd></div>
+      <div><dt>Password changed</dt><dd>{{ user.password_changed_at|localdt }}{% if user.must_change_password %} <span class="badge badge-warn">must change</span>{% endif %}</dd></div>
+    </dl>
+  </section>
+
+  {% if not user.is_deleted %}
+  <section class="card">
+    <h2 class="card-title">Actions</h2>
+    <div class="stack">
+      {% if user.is_disabled %}
+      <form method="post" action="{{ url_for('admin.enable_user', user_id=user.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-primary btn-sm">{{ 'Approve' if user.disabled_reason == 'Pending admin approval' else 'Enable submissions' }}</button>
+      </form>
+      {% elif not is_self %}
+      <form method="post" action="{{ url_for('admin.disable_user', user_id=user.id) }}" class="row-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input class="input input-sm" name="reason" placeholder="Reason (shown to the user)">
+        <button class="btn btn-ghost btn-sm">Disable submissions</button>
+      </form>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('admin.reset_user_password', user_id=user.id) }}"
+            data-confirm="Reset {{ user.username }}'s password? They'll be signed out everywhere and get a temporary password.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-ghost btn-sm">Reset password…</button>
+      </form>
+
+      {% if not is_self %}
+      <form method="post" action="{{ url_for('admin.toggle_admin', user_id=user.id) }}"
+            data-confirm="{{ 'Remove admin rights from' if user.is_admin else 'Make' }} {{ user.username }}{{ '' if user.is_admin else ' an admin' }}?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="make_admin" value="{{ '0' if user.is_admin else '1' }}">
+        <button class="btn btn-ghost btn-sm">{{ 'Revoke admin' if user.is_admin else 'Make admin' }}</button>
+      </form>
+      {% endif %}
+    </div>
+
+    {% if ctf and ctf.status == 'active' %}
+    <hr class="sep">
+    <form method="post" action="{{ url_for('admin.adjust_score', user_id=user.id) }}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="label" for="delta">Adjust total score</label>
+      <div class="row-inline">
+        <input class="input input-narrow" id="delta" name="delta" type="number" placeholder="+5 / -10" required>
+        <input class="input" name="reason" placeholder="Reason" required>
+      </div>
+      <button class="btn btn-ghost btn-sm">Apply adjustment</button>
+    </form>
+    {% endif %}
+
+    {% if not is_self %}
+    <hr class="sep">
+    <details class="danger-zone">
+      <summary>Delete account…</summary>
+      <p class="small muted">Anonymizes the account: username becomes <span class="mono">deleted-user-{{ user.id }}</span>,
+        the password and IP addresses are wiped, and it disappears from the leaderboard. Its submissions and points
+        history are kept for the threat-intel record. This can't be undone.</p>
+      <form method="post" action="{{ url_for('admin.delete_user', user_id=user.id) }}" class="row-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input class="input input-sm" name="confirm_username" placeholder="Type {{ user.username }} to confirm" required autocomplete="off">
+        <button class="btn btn-danger btn-sm">Delete</button>
+      </form>
+    </details>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+
+{% if adjustments %}
+<section class="card">
+  <h2 class="card-title">Manual adjustments</h2>
+  <table class="table table-compact"><tbody>
+  {% for e in adjustments %}
+    <tr><td class="small nowrap">{{ e.created_at|localdt('%b %d %H:%M') }}</td><td class="num">{{ '%+d'|format(e.delta) }}</td>
+      <td class="small">{{ e.note or '' }}</td><td class="small muted">{{ e.created_by.username if e.created_by else '' }}
+      {% if e.submission_id %} · <a href="{{ url_for('admin.submission_detail', submission_id=e.submission_id) }}">#{{ e.submission_id }}</a>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody></table>
+</section>
+{% endif %}
+
+<section class="card card-flush">
+  <h2 class="card-title card-pad">Submissions{% if ctf %} · {{ ctf.name }}{% endif %}</h2>
+  <div class="table-wrap">
+    <table class="table feed">
+      <thead><tr><th>Submitted</th><th>User</th><th>Domain</th><th class="num">Wallets</th><th>Status</th><th class="num">Points</th><th>Actions</th></tr></thead>
+      <tbody>
+      {% for row in rows %}{% include "admin/_feed_row.html" %}{% else %}
+        <tr><td colspan="7" class="muted">No submissions.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if audit_entries %}
+<section class="card">
+  <h2 class="card-title">Audit trail</h2>
+  <table class="table table-compact"><tbody>
+  {% for a in audit_entries %}
+    <tr><td class="small nowrap">{{ a.created_at|localdt('%b %d %H:%M') }}</td><td class="small">{{ a.actor_username or 'system' }}</td>
+      <td class="small mono">{{ a.action }}</td><td class="small">{{ a.target_label or '' }}</td><td class="small">{{ a.reason or '' }}</td></tr>
+  {% endfor %}
+  </tbody></table>
+</section>
+{% endif %}
+{% endblock %}

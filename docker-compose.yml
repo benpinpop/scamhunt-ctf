@@ -1,0 +1,110 @@
+# One-command deployment:
+#   cp .env.example .env    # then edit SECRET_KEY, POSTGRES_PASSWORD, ADMIN_PASSWORD, ...
+#   docker compose up -d --build
+#
+# The web container listens on 127.0.0.1:8000; put nginx in front for TLS
+# (deploy/nginx/scamhunt.conf — see docs/deploy-debian12.md).
+#
+# Tests (throwaway PostgreSQL on tmpfs; the test image also validates your .env):
+#   docker compose --profile test run --rm --build tests
+
+name: scamhunt
+
+x-app: &app
+  build:
+    context: .
+    target: runtime
+  image: scamhunt-ctf:latest
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-scamhunt}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-scamhunt}
+    REDIS_URL: redis://redis:6379/0
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-scamhunt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-scamhunt}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-bookworm
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  web:
+    <<: *app
+    command: ["web"]
+    ports:
+      # Default: loopback only (host nginx proxies to it). For a quick LAN test
+      # without TLS set WEB_BIND=0.0.0.0:8000, SESSION_COOKIE_SECURE=false and
+      # TRUSTED_PROXY_COUNT=0 in .env.
+      - "${WEB_BIND:-127.0.0.1:8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: ["worker"]
+
+  beat:
+    <<: *app
+    command: ["beat"]
+
+  # ---------------------------------------------------------------- tests
+  testdb:
+    image: postgres:16-bookworm
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: scamhunt_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test -d scamhunt_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  tests:
+    build:
+      context: .
+      target: test
+    profiles: ["test"]
+    environment:
+      TEST_DATABASE_URL: postgresql+psycopg://test:test@testdb:5432/scamhunt_test
+      DATABASE_URL: postgresql+psycopg://test:test@testdb:5432/scamhunt_test
+    depends_on:
+      testdb:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:

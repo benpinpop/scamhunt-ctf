@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Submit{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/submit.js') }}?v={{ app_version }}" defer></script>{% endblock %}
+
+{% macro wallet_row(row, error) %}
+  <div class="wallet-row{% if error %} has-error{% endif %}" data-wallet-row>
+    <input class="input mono" name="wallet_address" value="{{ row.address }}" placeholder="0x…  bc1…  T…  addr1…"
+           autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Wallet address"
+           {% if blocker %}disabled{% endif %}>
+    <select class="input" name="wallet_chain" aria-label="Blockchain" {% if blocker %}disabled{% endif %}>
+      <option value="">Auto-detect</option>
+      <optgroup label="EVM — 0x… (identical on every EVM chain)">
+        {% for code, label in chain_options.evm %}
+        <option value="{{ code }}" {% if row.chain == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </optgroup>
+      <optgroup label="Other chains">
+        {% for code, label in chain_options.other %}
+        <option value="{{ code }}" {% if row.chain == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </optgroup>
+    </select>
+    <button type="button" class="btn btn-ghost btn-icon" data-remove-wallet aria-label="Remove this wallet" {% if blocker %}disabled{% endif %}>&times;</button>
+    <p class="wallet-status{% if error %} is-invalid{% endif %}" data-wallet-status aria-live="polite">{{ error or '' }}</p>
+  </div>
+{% endmacro %}
+
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Submit a scam site</h1>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('submissions.mine') }}">My submissions</a>
+</div>
+
+{% if blocker %}
+<div class="notice notice-warning" role="status"><strong>{{ blocker }}</strong>
+  {% if ctf and ctf.phase() == 'upcoming' %}Opens {{ ctf.opens_at|localdt }}.{% endif %}
+</div>
+{% endif %}
+
+<div class="grid grid-submit">
+  <section class="card">
+    {% if prepared and prepared.form_error %}<div class="notice notice-error">{{ prepared.form_error }}</div>{% endif %}
+    {% if prepared and not prepared.ok %}
+    <div class="notice notice-error" role="alert">Nothing was saved — fix the highlighted fields and submit again.</div>
+    {% endif %}
+    <form method="post" id="submission-form" novalidate
+          data-check-url="{{ url_for('submissions.wallet_check') }}" data-max-wallets="{{ max_wallets }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="field{% if prepared and prepared.site_error %} has-error{% endif %}">
+        <label class="label" for="site_url">Scam site URL</label>
+        <input class="input mono" id="site_url" name="site_url" value="{{ site_url }}" required
+               placeholder="https://example-scam.com/claim" autocomplete="off" autocapitalize="off" spellcheck="false"
+               {% if not blocker %}autofocus{% endif %} {% if blocker %}disabled{% endif %}>
+        <p class="hint">Defanged URLs such as <span class="mono">hxxps://evil[.]com</span> are fine.</p>
+        {% if prepared and prepared.site_error %}<ul class="field-errors"><li>{{ prepared.site_error }}</li></ul>{% endif %}
+      </div>
+
+      <fieldset class="wallets">
+        <legend class="label">Wallet addresses <span class="muted">(optional)</span></legend>
+        <p class="hint">Paste each address shown on the site. The blockchain is detected from the format —
+          change it if the site says otherwise. Every address must pass its chain's checksum.</p>
+        <div class="wallet-rows" data-wallet-rows>
+          {% for row in rows %}{{ wallet_row(row, prepared.wallet_errors.get(loop.index0) if prepared else none) }}{% endfor %}
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-add-wallet {% if blocker %}disabled{% endif %}>+ Add another wallet</button>
+        <template id="wallet-row-template">{{ wallet_row({'address': '', 'chain': ''}, none) }}</template>
+      </fieldset>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" data-submit-button {% if blocker %}disabled{% endif %}>Submit</button>
+        <p class="muted small" data-form-message aria-live="polite"></p>
+      </div>
+    </form>
+  </section>
+
+  <aside class="card guidelines" aria-labelledby="guidelines-title">
+    <h2 id="guidelines-title" class="card-title">Submission guidelines</h2>
+    <ul class="bullets">
+      <li>One submission = one scam site plus every wallet address it shows.</li>
+      <li>The site must be <strong>live</strong>: if its domain doesn't resolve, the whole submission — wallets included — scores 0.</li>
+      <li>You're credited for each domain and each wallet once per CTF.</li>
+      <li><strong>If you find another domain using wallets you've already reported, just submit the domain.</strong></li>
+      <li>Found a domain you already reported showing a <em>new</em> wallet? Submit it again with the new wallet — only the new wallet scores.</li>
+      <li>For <span class="mono">0x…</span> addresses pick the network the site actually uses; the same address on two chains counts as two wallets.</li>
+      <li>Other hunters finding the same site still earn their own points.</li>
+    </ul>
+  </aside>
+</div>
+{% endblock %}

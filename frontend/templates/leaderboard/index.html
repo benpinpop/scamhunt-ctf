@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import ctf_picker, score_chart %}
+{% block title %}Leaderboard{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/scorechart.js') }}?v={{ app_version }}" defer></script>
+<script src="{{ url_for('static', filename='js/leaderboard.js') }}?v={{ app_version }}" defer></script>
+{% endblock %}
+{% block content %}
+{% set live = ctf and ctf.status == 'active' %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Leaderboard</h1>
+    {% if ctf %}<p class="muted">{{ ctf.name }}{% if ctf.status == 'archived' %} · final results{% endif %}
+      {% if live %}<span class="live-dot" data-live-indicator>live</span>{% endif %}</p>{% endif %}
+  </div>
+  {{ ctf_picker(ctf, ctfs, 'leaderboard.index') }}
+</div>
+
+{% if not ctf %}
+  <section class="card"><p class="muted">No CTF yet.</p></section>
+{% else %}
+{% if me %}<p class="notice notice-info">You're <strong>#{{ me.rank }}</strong> with <strong>{{ me.score }}</strong> points.</p>{% endif %}
+
+<section class="card" aria-labelledby="chart-title">
+  <h2 id="chart-title" class="card-title">Score over time — top hunters{% if me %} and you{% endif %}</h2>
+  {{ score_chart(url_for('leaderboard.api_history', ctf=ctf.id), 'Cumulative score over time for the top hunters',
+                 me=current_user.id, refresh=refresh_seconds if live else 0) }}
+</section>
+
+<section class="card">
+  <div class="table-wrap">
+    <table class="table leaderboard" data-leaderboard
+           data-src="{{ url_for('leaderboard.api_standings', ctf=ctf.id) }}" data-refresh="{{ refresh_seconds if live else 0 }}"
+           data-profile-base="{{ url_for('leaderboard.hunter', username='__u__') }}">
+      <thead><tr><th class="num">Rank</th><th>Hunter</th><th class="num">Submissions</th><th class="num">Score</th></tr></thead>
+      <tbody data-leaderboard-body>
+      {% for r in rows %}
+        <tr class="{{ 'is-me' if r.user_id == current_user.id else '' }}">
+          <td class="num">{{ r.rank }}</td>
+          <td><a href="{{ url_for('leaderboard.hunter', username=r.username, ctf=ctf.id) }}">{{ r.username }}</a></td>
+          <td class="num">{{ r.submissions }}</td>
+          <td class="num strong">{{ r.score }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="muted">No hunters yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if live %}<p class="muted small" data-leaderboard-updated>Updates every {{ refresh_seconds }} seconds.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

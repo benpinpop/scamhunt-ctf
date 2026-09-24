@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Admin</h1>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('auth.account') }}">Change my password</a>
+</div>
+{% include "admin/_nav.html" %}
+
+<div class="grid grid-4">
+  <section class="card stat"><p class="stat-label">Users</p><p class="stat-value">{{ user_count }}</p></section>
+  <section class="card stat"><p class="stat-label">Admins</p><p class="stat-value">{{ admin_count }}</p></section>
+  <section class="card stat"><p class="stat-label">Can't submit</p><p class="stat-value">{{ disabled_count }}</p>
+    <a class="small" href="{{ url_for('admin.users', show='disabled') }}">Review →</a></section>
+  <section class="card stat"><p class="stat-label">Enrichment backlog</p>
+    <p class="stat-value">{{ enrichment.get('pending', 0) + enrichment.get('running', 0) }}</p>
+    {% if enrichment.get('failed') %}<a class="small" href="{{ url_for('admin.feed', status='failed') }}">{{ enrichment.failed }} failed →</a>{% endif %}
+  </section>
+</div>
+
+<div class="grid grid-2">
+  <section class="card" aria-labelledby="sys-title">
+    <h2 id="sys-title" class="card-title">System status</h2>
+    <table class="table">
+      <tbody>
+      {% for name, check in checks.items() %}
+        <tr>
+          <th scope="row">{{ name }}</th>
+          <td><span class="badge {{ 'badge-ok' if check.ok else 'badge-bad' }}">{{ 'OK' if check.ok else 'Attention' }}</span></td>
+          <td class="muted small">{{ check.detail }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card" aria-labelledby="ctf-title">
+    <div class="card-head">
+      <h2 id="ctf-title" class="card-title">Active CTF</h2>
+      <a class="small" href="{{ url_for('admin.ctf_settings') }}">Edit →</a>
+    </div>
+    {% if ctf %}
+      {% set cfg = ctf.current_scoring_config %}
+      <dl class="kv">
+        <div><dt>Name</dt><dd>{{ ctf.name }}</dd></div>
+        <div><dt>Status</dt><dd>{{ ctf.phase() }}</dd></div>
+        <div><dt>Window</dt><dd>{{ ctf.opens_at|localdt }} → {{ ctf.closes_at|localdt }}</dd></div>
+        {% if cfg %}
+        <div><dt>Website points</dt><dd>{{ cfg.website_points }}</dd></div>
+        <div><dt>Wallet points</dt><dd>{{ cfg.wallet_points }}</dd></div>
+        <div><dt>Not-on-URLScan bonus</dt><dd>{{ cfg.not_on_urlscan_bonus }}</dd></div>
+        <div><dt>New-domain bonus</dt><dd>{{ cfg.new_domain_tiers|tiers }}</dd></div>
+        {% endif %}
+      </dl>
+    {% else %}
+      <p class="muted">No active CTF — start one on the <a href="{{ url_for('admin.ctf_settings') }}">CTF page</a>.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

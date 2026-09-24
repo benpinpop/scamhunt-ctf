@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import enrichment_badge, live_badge, status_badge, yesno, points as pts %}
+{% block title %}{{ submission.domain }}{% endblock %}
+{% block content %}
+{% set pending = submission.enrichment_status in ('pending', 'running') %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Submission #{{ submission.id }}</p>
+    <h1 class="page-title mono break">{{ submission.domain }}</h1>
+  </div>
+  <p class="score-inline">{{ pts(total) }} <span class="muted small">points</span></p>
+</div>
+
+<p class="badges">{{ status_badge(submission.status) }} {{ enrichment_badge(submission.enrichment_status) }}
+  {% if submission.enrichment_status == 'complete' %}{{ live_badge(submission.dns_is_live) }}{% endif %}
+  {% if submission.domain_self_duplicate %}<span class="badge badge-muted">You already reported this domain</span>{% endif %}</p>
+
+{% if submission.status == 'invalidated' %}
+<div class="notice notice-error"><strong>Invalidated by an admin.</strong> {{ submission.invalidation_reason or '' }}</div>
+{% endif %}
+{% if pending %}
+<div class="notice notice-info" data-auto-refresh="8">Checking the site (DNS, URLScan, domain age)… points appear when that finishes. This page refreshes itself.</div>
+{% elif submission.enrichment_status == 'failed' %}
+<div class="notice notice-warning">The automatic check couldn't finish. An admin can re-run it from the admin panel.</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <section class="card">
+    <h2 class="card-title">Site</h2>
+    <dl class="kv">
+      <div><dt>Submitted</dt><dd>{{ submission.created_at|localdt }}</dd></div>
+      <div><dt>URL as entered</dt><dd class="mono break">{{ submission.site_url }}</dd></div>
+      <div><dt>Live (DNS)</dt><dd>{{ yesno(submission.dns_is_live, unknown='not checked yet') }}</dd></div>
+      <div><dt>On URLScan before</dt><dd>{{ yesno(submission.found_on_urlscan, unknown='unknown') }}</dd></div>
+      <div><dt>Domain age</dt><dd>{% if submission.domain_age_days is not none %}{{ submission.domain_age_days }} days{% else %}unknown{% endif %}</dd></div>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">How this scored</h2>
+    {% if submission.score_detail %}
+    <table class="table table-compact">
+      <tbody>
+      {% for c in submission.score_detail.components %}
+        <tr>
+          <td>{% if c.component == 'wallet' %}Wallet{% elif c.component == 'website' %}Website{% elif c.component == 'bonus_not_on_urlscan' %}Not-on-URLScan bonus{% else %}New-domain bonus{% endif %}</td>
+          <td class="muted small">{{ c.reason }}</td>
+          <td class="num">{{ c.points }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if total != submission.score_detail.rules_total %}
+      <p class="muted small">Includes an admin adjustment of {{ total - submission.score_detail.rules_total }} points.</p>
+    {% endif %}
+    {% else %}
+      <p class="muted">Not scored yet.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <h2 class="card-title">Wallets</h2>
+  {% if not submission.wallets %}<p class="muted">No wallets in this submission.</p>{% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Chain</th><th>Address</th><th>Notes</th><th class="num">Points</th></tr></thead>
+      <tbody>
+      {% for w in submission.wallets %}
+        <tr class="{{ 'row-muted' if w.status == 'invalidated' else '' }}">
+          <td>{{ chains.get(w.chain, w.chain) }}</td>
+          <td class="mono break">{{ w.address }}</td>
+          <td class="small">
+            {% if w.status == 'invalidated' %}<span class="badge badge-bad">Invalidated</span> {{ w.invalidation_reason or '' }}{% endif %}
+            {% if w.self_duplicate %}<span class="badge badge-muted">already credited to you</span>{% endif %}
+            {% if not w.is_valid %}<span class="badge badge-bad">failed re-validation</span>{% endif %}
+          </td>
+          <td class="num">{{ wallet_points.get(w.id, 0) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

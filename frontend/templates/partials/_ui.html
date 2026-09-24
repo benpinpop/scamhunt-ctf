@@ -1,0 +1,61 @@
+{# Small shared UI macros. #}
+
+{% macro enrichment_badge(status) -%}
+  {%- set labels = {'pending': 'Checking…', 'running': 'Checking…', 'complete': 'Checked', 'failed': 'Check failed'} -%}
+  <span class="badge badge-{{ 'ok' if status == 'complete' else ('bad' if status == 'failed' else 'wait') }}">{{ labels.get(status, status) }}</span>
+{%- endmacro %}
+
+{% macro live_badge(value) -%}
+  {%- if value is none -%}<span class="badge badge-muted">DNS ?</span>
+  {%- elif value -%}<span class="badge badge-ok">Live</span>
+  {%- else -%}<span class="badge badge-bad">Dead</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro status_badge(status) -%}
+  {%- if status == 'invalidated' -%}<span class="badge badge-bad">Invalidated</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro yesno(value, yes='Yes', no='No', unknown='—') -%}
+  {%- if value is none -%}{{ unknown }}{%- elif value -%}{{ yes }}{%- else -%}{{ no }}{%- endif -%}
+{%- endmacro %}
+
+{% macro points(value) -%}
+  <span class="points{{ ' points-neg' if value < 0 else '' }}">{{ value }}</span>
+{%- endmacro %}
+
+{% macro pager(page, has_more, endpoint, args) -%}
+  {% if page > 1 or has_more %}
+  <nav class="pager" aria-label="Pagination">
+    {% if page > 1 %}<a class="btn btn-ghost btn-sm" href="{{ url_for(endpoint, page=page - 1, **args) }}">← Newer</a>{% endif %}
+    <span class="muted small">Page {{ page }}</span>
+    {% if has_more %}<a class="btn btn-ghost btn-sm" href="{{ url_for(endpoint, page=page + 1, **args) }}">Older →</a>{% endif %}
+  </nav>
+  {% endif %}
+{%- endmacro %}
+
+{% macro ctf_picker(ctf, ctfs, endpoint, extra={}) -%}
+  {% if ctfs|length > 1 %}
+  <form method="get" action="{{ url_for(endpoint, **extra) }}" class="inline-filter">
+    <label class="muted small" for="ctf-picker">CTF</label>
+    <select id="ctf-picker" name="ctf" class="input input-sm" data-autosubmit>
+      {% for c in ctfs %}
+      <option value="{{ c.id }}" {% if ctf and c.id == ctf.id %}selected{% endif %}>{{ c.name }}{% if c.status == 'archived' %} (archived){% endif %}</option>
+      {% endfor %}
+    </select>
+    <noscript><button class="btn btn-ghost btn-sm">Show</button></noscript>
+  </form>
+  {% endif %}
+{%- endmacro %}
+
+{# Score-over-time chart container; rendered by static/js/scorechart.js #}
+{% macro score_chart(src, title, me=none, refresh=0, single=false) -%}
+  <div class="score-chart" data-score-chart data-src="{{ src }}" data-tz="{{ display_timezone }}"
+       data-refresh="{{ refresh }}" {% if me %}data-me="{{ me }}"{% endif %} {% if single %}data-single{% endif %}>
+    <div class="chart-plot" data-chart-plot role="img" aria-label="{{ title }}">
+      <p class="muted small chart-empty">Loading chart…</p>
+    </div>
+    <ul class="chart-legend" data-chart-legend></ul>
+    <details class="chart-table"><summary class="small muted">View as table</summary><div data-chart-table></div></details>
+    <noscript><p class="muted small">Enable JavaScript to see the graph; the table above lists every score.</p></noscript>
+  </div>
+{%- endmacro %}

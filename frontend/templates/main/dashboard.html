@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import enrichment_badge, live_badge, status_badge, score_chart, points as pts %}
+{% block title %}Dashboard{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/scorechart.js') }}?v={{ app_version }}" defer></script>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Welcome back, {{ current_user.username }}</h1>
+  {% if not blocker %}<a class="btn btn-primary" href="{{ url_for('submissions.submit') }}">+ Submit a scam site</a>{% endif %}
+</div>
+
+{% if current_user.is_disabled %}
+<div class="notice notice-warning" role="status">
+  <strong>Submissions are disabled for your account.</strong>
+  {{ current_user.disabled_reason or 'Contact an admin for details.' }}
+  You can still view the leaderboard and your history.
+</div>
+{% endif %}
+
+<div class="grid grid-2">
+  {% include "partials/_ctf_card.html" %}
+
+  <section class="card score-card" aria-labelledby="score-title">
+    <h2 id="score-title" class="card-title">Your score</h2>
+    <p class="score-value">{{ score }}</p>
+    <p class="muted">
+      {% if standing %}Rank <strong>#{{ standing.rank }}</strong> of {{ hunters }} · {% endif %}points in {{ ctf.name if ctf else 'the current CTF' }}
+    </p>
+    <a class="small" href="{{ url_for('leaderboard.index') }}">Open the leaderboard →</a>
+  </section>
+</div>
+
+{% if ctf %}
+<section class="card" aria-labelledby="chart-title">
+  <h2 id="chart-title" class="card-title">Your score over time</h2>
+  {{ score_chart(url_for('leaderboard.api_history', ctf=ctf.id, users=current_user.id),
+                 'Your cumulative score over time', me=current_user.id, single=true) }}
+</section>
+{% endif %}
+
+<section class="card" aria-labelledby="recent-title">
+  <div class="card-head">
+    <h2 id="recent-title" class="card-title">Recent submissions</h2>
+    <a class="small" href="{{ url_for('submissions.mine') }}">All submissions →</a>
+  </div>
+  {% if not recent %}
+    <p class="muted">{% if blocker %}{{ blocker }}{% else %}Nothing yet — find a live scam site and <a href="{{ url_for('submissions.submit') }}">submit it</a>.{% endif %}</p>
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <tbody>
+      {% for s in recent %}
+        <tr>
+          <td class="nowrap small">{{ s.created_at|localdt('%b %d %H:%M') }}</td>
+          <td><a class="mono" href="{{ url_for('submissions.detail', submission_id=s.id) }}">{{ s.domain }}</a></td>
+          <td><div class="badges">{{ status_badge(s.status) }} {{ enrichment_badge(s.enrichment_status) }}
+            {% if s.enrichment_status == 'complete' %}{{ live_badge(s.dns_is_live) }}{% endif %}</div></td>
+          <td class="num">{{ pts(points.get(s.id, 0)) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

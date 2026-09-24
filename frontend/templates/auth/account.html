@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "partials/_forms.html" import field, password_field %}
+{% block title %}Account{% endblock %}
+{% block content %}
+<h1 class="page-title">Account</h1>
+
+{% if forced %}
+<div class="notice notice-warning" role="alert">
+  <strong>Set a new password to continue.</strong>
+  Your password was set by the system or an admin and must be changed before you can use the site.
+</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <section class="card" aria-labelledby="acct-details">
+    <h2 id="acct-details" class="card-title">Details</h2>
+    <dl class="kv">
+      <div><dt>Username</dt><dd class="mono">{{ current_user.username }}</dd></div>
+      <div><dt>Role</dt><dd>{{ 'Administrator' if current_user.is_admin else 'Participant' }}</dd></div>
+      <div><dt>Submissions</dt>
+        <dd>{% if current_user.is_disabled %}<span class="pill pill-ended">Disabled</span>
+            {% if current_user.disabled_reason %}<span class="muted"> — {{ current_user.disabled_reason }}</span>{% endif %}
+            {% else %}<span class="pill pill-open">Enabled</span>{% endif %}</dd></div>
+      <div><dt>Member since</dt><dd>{{ current_user.created_at|localdt('%Y-%m-%d') }}</dd></div>
+      <div><dt>Password changed</dt><dd>{{ current_user.password_changed_at|localdt }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="card" aria-labelledby="acct-password">
+    <h2 id="acct-password" class="card-title">Change password</h2>
+    <p class="muted small">Changing your password signs you out everywhere else.</p>
+    <form method="post" action="{{ url_for('auth.change_password') }}" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.current_password, autocomplete='current-password', autofocus=forced) }}
+      {{ password_field(form.new_password, config.PASSWORD_MIN_LENGTH, username_value=current_user.username, confirm_input=form.confirm.id) }}
+      {{ field(form.confirm, autocomplete='new-password') }}
+      <button type="submit" class="btn btn-primary">Change password</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

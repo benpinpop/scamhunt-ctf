@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import pager %}
+{% block title %}Audit log · Admin{% endblock %}
+{% block content %}
+<div class="page-head"><h1 class="page-title">Audit log</h1></div>
+{% include "admin/_nav.html" %}
+
+<form method="get" class="filters" action="{{ url_for('admin.audit_log') }}">
+  <select class="input input-sm" name="action" aria-label="Action" data-autosubmit>
+    <option value="">All actions</option>
+    {% for a in actions %}<option value="{{ a }}" {% if a == action %}selected{% endif %}>{{ a }}</option>{% endfor %}
+  </select>
+  <input class="input input-sm" name="actor" value="{{ actor }}" placeholder="Admin username" aria-label="Actor">
+  <button class="btn btn-ghost btn-sm">Filter</button>
+  {% if action or actor or target %}<a class="small" href="{{ url_for('admin.audit_log') }}">Clear</a>{% endif %}
+</form>
+
+<section class="card card-flush">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Old → new</th><th>Reason</th></tr></thead>
+      <tbody>
+      {% for a in entries %}
+        <tr>
+          <td class="small nowrap">{{ a.created_at|localdt('%b %d %H:%M:%S') }}</td>
+          <td class="small">{{ a.actor_username or 'system' }}<br><span class="mono muted">{{ a.ip_address or '' }}</span></td>
+          <td class="small mono">{{ a.action }}</td>
+          <td class="small">
+            {% if a.target_type == 'submission' and a.target_id %}<a href="{{ url_for('admin.submission_detail', submission_id=a.target_id) }}">#{{ a.target_id }}</a>
+            {% elif a.target_type == 'user' and a.target_id %}<a href="{{ url_for('admin.user_detail', user_id=a.target_id) }}">user #{{ a.target_id }}</a>
+            {% elif a.target_type %}{{ a.target_type }}{% if a.target_id %} #{{ a.target_id }}{% endif %}{% endif %}
+            <br><span class="muted">{{ a.target_label or '' }}</span></td>
+          <td class="small mono audit-values">{% if a.old_value is not none %}{{ a.old_value|tojson }} → {% endif %}{{ a.new_value|tojson if a.new_value is not none else '' }}</td>
+          <td class="small">{{ a.reason or '' }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="muted">No entries.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{ pager(page, has_more, 'admin.audit_log', {'action': action, 'actor': actor, 'target': target}) }}
+<p class="muted small">The audit log is append-only: the database rejects edits and deletions.</p>
+{% endblock %}

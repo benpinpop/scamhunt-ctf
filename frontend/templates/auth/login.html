@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "partials/_forms.html" import field, checkbox %}
+{% block title %}Sign in{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block content %}
+<section class="card auth-card">
+  <h1 class="card-title">Sign in</h1>
+  <p class="muted">Welcome back, hunter.</p>
+  <form method="post" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.username, autocomplete='username', autofocus=true) }}
+    {{ field(form.password, autocomplete='current-password') }}
+    {{ checkbox(form.remember) }}
+    <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+  </form>
+  {% if registration_mode != 'closed' %}
+  <p class="auth-alt">New here? <a href="{{ url_for('auth.register') }}">Create an account</a></p>
+  {% endif %}
+</section>
+{% endblock %}

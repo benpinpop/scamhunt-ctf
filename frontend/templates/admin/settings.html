@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Settings · Admin{% endblock %}
+{% block content %}
+<div class="page-head"><h1 class="page-title">Settings</h1></div>
+{% include "admin/_nav.html" %}
+
+<section class="card">
+  <form method="post" action="{{ url_for('admin.settings_update') }}" class="settings-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for s in settings %}
+    {% set d = s.def %}
+    <div class="setting">
+      <div class="setting-head">
+        <label class="label" for="set-{{ d.key }}">{{ d.label }}</label>
+        <span class="badge badge-muted" title="Where the current value comes from">{{ s.source }}</span>
+      </div>
+      {% if d.kind == 'bool' %}
+        <input type="hidden" name="present_{{ d.key }}" value="1">
+        <label class="check"><input type="checkbox" id="set-{{ d.key }}" name="{{ d.key }}" value="1" {% if s.value %}checked{% endif %}> <span>Enabled</span></label>
+      {% elif d.kind == 'choice' %}
+        <select class="input input-sm" id="set-{{ d.key }}" name="{{ d.key }}">
+          {% for c in d.choices %}<option value="{{ c }}" {% if s.value == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+        </select>
+      {% elif d.secret %}
+        <input class="input" id="set-{{ d.key }}" name="{{ d.key }}" type="password" autocomplete="new-password"
+               placeholder="{{ s.value if s.is_set else 'not set' }}">
+      {% else %}
+        <input class="input" id="set-{{ d.key }}" name="{{ d.key }}" value="{{ s.value or '' }}" autocomplete="off">
+      {% endif %}
+      <p class="hint">{{ d.help }}</p>
+      {% if s.source == 'admin panel' %}
+      <label class="check small"><input type="checkbox" name="reset_{{ d.key }}" value="1"> <span>Revert to the environment value</span></label>
+      {% endif %}
+    </div>
+    {% endfor %}
+    <button class="btn btn-primary">Save settings</button>
+  </form>
+</section>
+<p class="muted small">Other settings (database, Redis, point defaults for new CTFs, rate limits) come from the server's
+  environment file — see <span class="mono">.env.example</span>.</p>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Welcome{% endblock %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">Crowdsourced threat intelligence</p>
+  <h1>Hunt live scam sites.<br>Report the wallets.<br><span class="accent">Climb the board.</span></h1>
+  <p class="lead">
+    ScamHunt CTF is a timed competition for vetted participants. Find active scam websites and the
+    crypto wallets they collect into, submit them, and earn points — with bonuses for fresh domains
+    nobody has indexed yet.
+  </p>
+  <div class="hero-actions">
+    <a class="btn btn-primary" href="{{ url_for('auth.login') }}">Sign in</a>
+    {% if registration_mode != 'closed' %}
+    <a class="btn btn-ghost" href="{{ url_for('auth.register') }}">Create an account</a>
+    {% endif %}
+  </div>
+</section>
+
+<div class="grid grid-2">
+  {% include "partials/_ctf_card.html" %}
+  <section class="card" aria-labelledby="how-title">
+    <h2 id="how-title" class="card-title">How scoring works</h2>
+    <ol class="steps">
+      <li><strong>Find</strong> a live scam site and any wallet addresses it asks victims to pay.</li>
+      <li><strong>Submit</strong> the URL plus each wallet with its blockchain.</li>
+      <li><strong>Earn</strong> points for a live site and for each valid wallet — plus bonuses for
+        domains not yet on URLScan and for newly registered domains.</li>
+    </ol>
+  </section>
+</div>
+{% endblock %}

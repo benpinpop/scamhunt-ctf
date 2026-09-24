@@ -1,0 +1,39 @@
+{% from "partials/_ui.html" import enrichment_badge, live_badge, points as pts %}
+{% set s = row.submission %}
+<tr id="sub-{{ s.id }}" data-created="{{ s.created_at|isoutc }}" class="{{ 'row-muted' if s.status == 'invalidated' else '' }}">
+  <td class="nowrap small">{{ s.created_at|localdt('%b %d %H:%M:%S') }}</td>
+  <td><a href="{{ url_for('admin.user_detail', user_id=s.user_id) }}">{{ s.user.username }}</a></td>
+  <td>
+    <a class="mono break" href="{{ url_for('admin.submission_detail', submission_id=s.id) }}">{{ s.domain }}</a>
+    <div class="badges small">
+      {% if s.status == 'invalidated' %}<span class="badge badge-bad" title="{{ s.invalidation_reason or '' }}">Invalidated</span>{% endif %}
+      {% if s.domain_self_duplicate %}<span class="badge badge-muted" title="This user already reported this domain">repeat</span>{% endif %}
+      {% if row.other_finders %}<span class="badge badge-warn" title="Other users submitted this domain in this CTF">
+        dup ×{{ row.other_finders }}{% if row.first_finder %} · first{% endif %}</span>{% endif %}
+    </div>
+  </td>
+  <td class="num">{{ s.wallets|length }}</td>
+  <td><div class="badges">{{ enrichment_badge(s.enrichment_status) }}{% if s.enrichment_status == 'complete' %} {{ live_badge(s.dns_is_live) }}{% endif %}</div></td>
+  <td class="num">{{ pts(row.points) }}</td>
+  <td><div class="actions">
+    {% if s.status == 'active' %}
+    <form method="post" action="{{ url_for('admin.invalidate', submission_id=s.id) }}" data-inline-action
+          data-prompt="Reason for invalidating {{ s.domain }}:">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="reason" value="">
+      <button class="btn btn-ghost btn-xs">Invalidate</button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('admin.reinstate', submission_id=s.id) }}" data-inline-action>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-ghost btn-xs">Reinstate</button>
+    </form>
+    {% endif %}
+    <form method="post" action="{{ url_for('admin.edit_score', submission_id=s.id) }}" data-inline-action
+          data-prompt-total="New point total for #{{ s.id }} (currently {{ row.points }}):"
+          data-prompt="Reason for the score change:">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="total" value=""><input type="hidden" name="reason" value="">
+      <button class="btn btn-ghost btn-xs">Edit score</button>
+    </form>
+  </div></td>
+</tr>

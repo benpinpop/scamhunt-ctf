@@ -1,0 +1,14 @@
+.git
+.gitignore
+# Other env files stay out of the build context. .env itself is let in because
+# the TEST stage copies it (to validate your config); the runtime stage never does.
+*.env
+!.env
+.env.example
+**/__pycache__
+**/*.py[cod]
+.venv
+venv
+.pytest_cache
+.ruff_cache
+docs

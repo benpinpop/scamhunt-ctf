@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import ctf_picker %}
+{% block title %}Exports · Admin{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1 class="page-title">Exports</h1>{% if ctf %}<p class="muted">{{ ctf.name }}</p>{% endif %}</div>
+  {{ ctf_picker(ctf, ctfs, 'admin.exports') }}
+</div>
+{% include "admin/_nav.html" %}
+
+{% if ctf %}
+<div class="grid grid-2">
+  <section class="card">
+    <h2 class="card-title">Excel (.xlsx)</h2>
+    <p><a class="btn btn-primary btn-sm" href="{{ url_for('admin.export_submissions', ctf=ctf.id, mode='raw') }}">Download raw</a></p>
+    <p class="small muted">Every submission (one row each, invalidated ones included with their reason) and every wallet,
+      with who found it, when, enrichment facts, duplicate flags and points.</p>
+    <p><a class="btn btn-primary btn-sm" href="{{ url_for('admin.export_submissions', ctf=ctf.id, mode='deduped') }}">Download deduped / combined</a></p>
+    <p class="small muted">One row per unique domain and one per unique wallet across all users, showing the first finder
+      and every finder. Only active submissions and valid, active wallets.</p>
+    <p class="small muted">Single-user exports are on each user's page.</p>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">JSON for resubmission elsewhere</h2>
+    <p class="small muted">One object per unique site, deduplicated across users:</p>
+    <pre class="json">{ "site_url": "https://example-scam.com",
+  "wallets": [ { "address": "0xABC123…", "chain": "eth" } ] }</pre>
+    <form method="get" class="stack">
+      <input type="hidden" name="ctf" value="{{ ctf.id }}">
+      <label class="check small"><input type="checkbox" name="live" value="1" checked> <span>Only sites whose domain resolved (live)</span></label>
+      <div class="row-inline">
+        <button class="btn btn-primary btn-sm" formaction="{{ url_for('admin.export_sites', fmt='json') }}">Download JSON</button>
+        <button class="btn btn-ghost btn-sm" formaction="{{ url_for('admin.export_sites', fmt='jsonl') }}">Download JSONL</button>
+      </div>
+    </form>
+  </section>
+</div>
+{% else %}
+<section class="card"><p class="muted">No CTF yet.</p></section>
+{% endif %}
+{% endblock %}

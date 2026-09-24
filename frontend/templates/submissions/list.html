@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import enrichment_badge, live_badge, status_badge, points as pts %}
+{% block title %}My submissions{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">My submissions</h1>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('submissions.submit') }}">+ Submit a site</a>
+</div>
+{% if ctf %}<p class="muted">{{ ctf.name }}{% if ctf.status == 'archived' %} (archived){% endif %}</p>{% endif %}
+
+<section class="card" {% if any_pending %}data-auto-refresh="10"{% endif %}>
+  {% if not submissions %}
+    <p class="muted">No submissions yet in this CTF.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Submitted</th><th>Site</th><th>Wallets</th><th>Status</th><th class="num">Points</th></tr></thead>
+      <tbody>
+      {% for s in submissions %}
+        <tr class="{{ 'row-muted' if s.status == 'invalidated' else '' }}">
+          <td class="nowrap small">{{ s.created_at|localdt('%b %d %H:%M') }}</td>
+          <td><a class="mono" href="{{ url_for('submissions.detail', submission_id=s.id) }}">{{ s.domain }}</a>
+            {% if s.domain_self_duplicate %}<span class="badge badge-muted" title="You already reported this domain">repeat</span>{% endif %}</td>
+          <td>{{ s.wallets|length }}</td>
+          <td><div class="badges">{{ status_badge(s.status) }} {{ enrichment_badge(s.enrichment_status) }}
+            {% if s.enrichment_status == 'complete' %}{{ live_badge(s.dns_is_live) }}{% endif %}</div></td>
+          <td class="num">{{ pts(points.get(s.id, 0)) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if any_pending %}<p class="muted small">Checking sites… this page refreshes automatically.</p>{% endif %}
+  {% endif %}
+</section>
+{% endblock %}

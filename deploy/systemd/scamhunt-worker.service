@@ -1,0 +1,34 @@
+[Unit]
+Description=ScamHunt CTF background worker (Celery)
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=scamhunt
+Group=scamhunt
+WorkingDirectory=/opt/scamhunt/backend
+EnvironmentFile=/etc/scamhunt/scamhunt.env
+Environment=PYTHONPATH=/opt/scamhunt/backend:/opt/scamhunt/worker
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/scamhunt/venv/bin/celery -A scamhunt_worker.celery_app worker --loglevel=INFO --concurrency=4
+Restart=on-failure
+RestartSec=5
+# Let in-flight tasks finish; unfinished ones are re-queued (acks_late).
+KillMode=mixed
+TimeoutStopSec=60
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+{# Compact CTF status for the top bar. Expects `header_ctf`. #}
+{% set phase = header_ctf.phase() %}
+<span class="ctf-badge ctf-{{ phase }}" title="{{ header_ctf.name }}">
+  <span class="dot" aria-hidden="true"></span>
+  {% if phase == 'open' %}
+    Open · <span data-countdown="{{ header_ctf.closes_at|isoutc }}" data-countdown-reload>{{ header_ctf.closes_at|localdt }}</span>
+  {% elif phase == 'upcoming' %}
+    Opens in <span data-countdown="{{ header_ctf.opens_at|isoutc }}" data-countdown-reload>{{ header_ctf.opens_at|localdt }}</span>
+  {% elif phase == 'ended' %}
+    Ended
+  {% else %}
+    Not scheduled
+  {% endif %}
+</span>

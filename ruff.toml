@@ -1,0 +1,19 @@
+line-length = 130
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "W", "B", "I", "UP", "S", "BLE"]
+ignore = [
+  "S101",  # assert is fine in tests
+  "S105",  # "password" string constants are form labels / test fixtures
+  "S106",
+  "UP007", # keep Optional[...] in SQLAlchemy Mapped[] annotations for readability
+  "UP045",
+]
+
+[lint.per-file-ignores]
+"backend/tests/**" = ["S", "B"]
+"backend/migrations/**" = ["I"]
+
+[lint.isort]
+known-first-party = ["scamhunt", "scamhunt_worker"]

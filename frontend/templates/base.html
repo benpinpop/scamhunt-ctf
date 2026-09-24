@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>{% block title %}Home{% endblock %} · ScamHunt CTF</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v={{ app_version }}">
+  <script src="{{ url_for('static', filename='js/app.js') }}?v={{ app_version }}" defer></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="{{ url_for('main.index') }}" aria-label="ScamHunt CTF home">
+        <img src="{{ url_for('static', filename='img/favicon.svg') }}" alt="" width="26" height="26">
+        <span>ScamHunt</span><span class="brand-ctf">CTF</span>
+      </a>
+
+      {% if current_user.is_authenticated %}
+      <nav class="nav" aria-label="Main">
+        <a href="{{ url_for('main.index') }}" {% if request.endpoint == 'main.index' %}aria-current="page"{% endif %}>Dashboard</a>
+        <a href="{{ url_for('submissions.submit') }}" {% if request.endpoint == 'submissions.submit' %}aria-current="page"{% endif %}>Submit</a>
+        <a href="{{ url_for('submissions.mine') }}" {% if request.endpoint in ('submissions.mine', 'submissions.detail') %}aria-current="page"{% endif %}>My submissions</a>
+        <a href="{{ url_for('leaderboard.index') }}" {% if request.blueprint == 'leaderboard' %}aria-current="page"{% endif %}>Leaderboard</a>
+        {% if current_user.is_admin %}
+        <a href="{{ url_for('admin.index') }}" {% if request.blueprint == 'admin' %}aria-current="page"{% endif %}>Admin</a>
+        {% endif %}
+      </nav>
+      {% endif %}
+
+      <div class="topbar-right">
+        {% if header_ctf %}{% include "partials/_ctf_badge.html" %}{% endif %}
+        {% if current_user.is_authenticated %}
+          <a class="user-chip" href="{{ url_for('auth.account') }}" title="Account settings">
+            {{ current_user.username }}{% if current_user.is_admin %}<span class="tag tag-accent">admin</span>{% endif %}
+          </a>
+          <form method="post" action="{{ url_for('auth.logout') }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-ghost btn-sm">Sign out</button>
+          </form>
+        {% else %}
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('auth.login') }}">Sign in</a>
+          {% if registration_mode != 'closed' %}
+          <a class="btn btn-primary btn-sm" href="{{ url_for('auth.register') }}">Register</a>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="container {% block main_class %}{% endblock %}">
+    {% include "partials/_flashes.html" %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    ScamHunt CTF v{{ app_version }} · times shown in {{ display_timezone }}
+  </footer>
+</body>
+</html>

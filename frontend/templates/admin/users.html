@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import pager %}
+{% block title %}Users · Admin{% endblock %}
+{% block content %}
+<div class="page-head"><h1 class="page-title">Users</h1></div>
+{% include "admin/_nav.html" %}
+
+<form method="get" class="filters" action="{{ url_for('admin.users') }}">
+  <input class="input input-sm" type="search" name="q" value="{{ q }}" placeholder="Username" aria-label="Search usernames">
+  <select class="input input-sm" name="show" aria-label="Show" data-autosubmit>
+    {% for value, label in [('active', 'All active'), ('pending', 'Pending approval'), ('disabled', "Can't submit"), ('admins', 'Admins'), ('deleted', 'Deleted'), ('all', 'Everyone')] %}
+    <option value="{{ value }}" {% if show == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn btn-ghost btn-sm">Filter</button>
+</form>
+
+<section class="card card-flush">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>User</th><th>Status</th><th class="num">Submissions</th><th class="num">Score{% if ctf %} ({{ ctf.name }}){% endif %}</th><th>Last login</th><th>Joined</th></tr></thead>
+      <tbody>
+      {% for user, score, n in rows %}
+        <tr class="{{ 'row-muted' if user.is_deleted else '' }}">
+          <td><a href="{{ url_for('admin.user_detail', user_id=user.id) }}">{{ user.username }}</a>
+            {% if user.is_admin %}<span class="tag tag-accent">admin</span>{% endif %}</td>
+          <td class="small"><div class="badges">
+            {% if user.is_deleted %}<span class="badge badge-muted">deleted</span>
+            {% elif user.is_disabled %}<span class="badge badge-bad" title="{{ user.disabled_reason or '' }}">{{ 'pending approval' if user.disabled_reason == 'Pending admin approval' else "can't submit" }}</span>
+            {% else %}<span class="badge badge-ok">active</span>{% endif %}
+            {% if user.must_change_password %}<span class="badge badge-warn">must change password</span>{% endif %}
+          </div></td>
+          <td class="num">{{ n }}</td>
+          <td class="num">{{ score }}</td>
+          <td class="small nowrap">{{ user.last_login_at|localdt('%b %d %H:%M') }}</td>
+          <td class="small nowrap">{{ user.created_at|localdt('%b %d %H:%M') }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="muted">No users match.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{ pager(page, has_more, 'admin.users', {'q': q, 'show': show}) }}
+{% endblock %}

@@ -1,0 +1,30 @@
+# Runtime dependencies (Python 3.11 — the Debian 12 system Python).
+# Ranges are capped at the next minor/major release to avoid surprise API
+# changes. After the first successful install, pin exact versions with:
+#   pip freeze > backend/requirements.lock
+Flask>=3.1,<3.2
+Flask-SQLAlchemy>=3.1,<3.2
+SQLAlchemy>=2.0.30,<2.1
+alembic>=1.13,<2
+Flask-Migrate>=4.0,<5
+psycopg[binary]>=3.2,<3.4
+Flask-Login>=0.6.3,<0.7
+Flask-WTF>=1.2,<1.3
+WTForms>=3.1,<3.3
+Flask-Limiter[redis]>=3.8,<4
+argon2-cffi>=23.1,<26
+celery[redis]>=5.4,<5.7
+redis>=4.5
+gunicorn>=22,<24
+python-dotenv>=1.0,<2
+# Enrichment: DNS (A/AAAA/CNAME with timeouts), URLScan + RDAP over HTTPS
+dnspython>=2.4,<3
+requests>=2.31,<3
+# Encrypted secrets in app_settings (Fernet + HKDF)
+cryptography>=42
+# Keccak-256 for EIP-55 checksums (a verified pure-Python fallback is built in)
+pycryptodome>=3.20,<4
+# .xlsx exports
+openpyxl>=3.1,<4
+# IANA time zones for DISPLAY_TIMEZONE even where the OS has no tz database
+tzdata>=2024.1

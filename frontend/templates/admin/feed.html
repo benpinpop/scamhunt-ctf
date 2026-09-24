@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import pager, ctf_picker %}
+{% block title %}Submissions · Admin{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/admin.js') }}?v={{ app_version }}" defer></script>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Submissions</h1>
+    {% if ctf %}<p class="muted">{{ ctf.name }}{% if live %} <span class="live-dot" data-live-indicator>live</span>{% endif %}</p>{% endif %}
+  </div>
+  {{ ctf_picker(ctf, ctfs, 'admin.feed') }}
+</div>
+{% include "admin/_nav.html" %}
+
+<form method="get" class="filters" action="{{ url_for('admin.feed') }}">
+  {% if ctf %}<input type="hidden" name="ctf" value="{{ ctf.id }}">{% endif %}
+  <input class="input input-sm" type="search" name="q" value="{{ filters.search or '' }}" placeholder="Domain, user or wallet" aria-label="Search">
+  <select class="input input-sm" name="status" aria-label="Filter" data-autosubmit>
+    {% for value, label in [('', 'All'), ('active', 'Active'), ('invalidated', 'Invalidated'), ('duplicates', 'Duplicate across users'),
+                            ('pending', 'Enrichment pending'), ('failed', 'Enrichment failed'), ('complete', 'Enriched')] %}
+    <option value="{{ value }}" {% if (filters.status or '') == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn btn-ghost btn-sm">Filter</button>
+  {% if filters.search or filters.status or filters.user_id %}<a class="small" href="{{ url_for('admin.feed', ctf=ctf.id if ctf else none) }}">Clear</a>{% endif %}
+</form>
+
+<section class="card card-flush">
+  <div class="table-wrap">
+    <table class="table feed">
+      <thead><tr><th>Submitted</th><th>User</th><th>Domain</th><th class="num">Wallets</th><th>Status</th><th class="num">Points</th><th>Actions</th></tr></thead>
+      <tbody data-feed
+             {% if live %}data-src="{{ url_for('admin.feed_updates', ctf=ctf.id, q=filters.search, status=filters.status, user=filters.user_id) }}"
+             data-cursor="{{ cursor }}" data-refresh="{{ refresh_seconds }}"{% endif %}>
+      {% for row in rows %}{% include "admin/_feed_row.html" %}{% else %}
+        <tr data-empty><td colspan="7" class="muted">No submissions{% if filters.search or filters.status %} match these filters{% endif %}.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{ pager(page, has_more, 'admin.feed', {'ctf': ctf.id if ctf else none, 'q': filters.search, 'status': filters.status}) }}
+<p class="muted small">“dup ×N” = N other users submitted the same domain this CTF (anti-collusion review). “first” marks the earliest finder.</p>
+{% endblock %}

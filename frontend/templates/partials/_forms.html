@@ -1,0 +1,39 @@
+{#
+  Form helpers for WTForms fields.
+  field(f, autocomplete='username', autofocus=true, attrs={'data-x': '1'})
+#}
+{% macro field(f, autocomplete=none, autofocus=false, attrs={}) %}
+  {% set a = {'class': 'input'} %}
+  {% if autocomplete %}{% set _ = a.update({'autocomplete': autocomplete}) %}{% endif %}
+  {% if autofocus %}{% set _ = a.update({'autofocus': true}) %}{% endif %}
+  {% if f.errors %}{% set _ = a.update({'aria-invalid': 'true', 'aria-describedby': f.id ~ '-errors'}) %}{% endif %}
+  {% set _ = a.update(attrs) %}
+  <div class="field{% if f.errors %} has-error{% endif %}">
+    {{ f.label(class='label') }}
+    {{ f(**a) }}
+    {% if f.description %}<p class="hint">{{ f.description }}</p>{% endif %}
+    {% if f.errors %}
+    <ul class="field-errors" id="{{ f.id }}-errors">
+      {% for error in f.errors %}<li>{{ error }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{% macro checkbox(f) %}
+  <div class="field field-check">
+    <label class="check">{{ f() }} <span>{{ f.label.text }}</span></label>
+  </div>
+{% endmacro %}
+
+{#
+  Password input with a live checklist (app.js). The server-side policy in
+  scamhunt/validation/passwords.py is authoritative; this is guidance only.
+#}
+{% macro password_field(f, min_length, username_input=none, username_value=none, confirm_input=none) %}
+  {% set attrs = {'data-password-policy': '', 'data-min-length': min_length|string} %}
+  {% if username_input %}{% set _ = attrs.update({'data-username-input': username_input}) %}{% endif %}
+  {% if username_value %}{% set _ = attrs.update({'data-username': username_value}) %}{% endif %}
+  {% if confirm_input %}{% set _ = attrs.update({'data-confirm-input': confirm_input}) %}{% endif %}
+  {{ field(f, autocomplete='new-password', attrs=attrs) }}
+{% endmacro %}

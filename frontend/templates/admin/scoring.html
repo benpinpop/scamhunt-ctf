@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Scoring · Admin{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/admin.js') }}?v={{ app_version }}" defer></script>{% endblock %}
+{% block content %}
+<div class="page-head"><h1 class="page-title">Scoring</h1></div>
+{% include "admin/_nav.html" %}
+
+{% if not ctf %}
+<section class="card"><p class="muted">No active CTF.</p></section>
+{% else %}
+<div class="grid grid-2">
+  <section class="card">
+    <h2 class="card-title">Point values · {{ ctf.name }}</h2>
+    <form method="post" action="{{ url_for('admin.scoring_update') }}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row-inline">
+        <div class="field"><label class="label" for="website_points">Live website</label>
+          <input class="input input-narrow" id="website_points" name="website_points" type="number" min="0" value="{{ current.website_points }}" required></div>
+        <div class="field"><label class="label" for="wallet_points">Each valid wallet</label>
+          <input class="input input-narrow" id="wallet_points" name="wallet_points" type="number" min="0" value="{{ current.wallet_points }}" required></div>
+        <div class="field"><label class="label" for="not_on_urlscan_bonus">Not-on-URLScan bonus</label>
+          <input class="input input-narrow" id="not_on_urlscan_bonus" name="not_on_urlscan_bonus" type="number" min="0" value="{{ current.not_on_urlscan_bonus }}" required></div>
+      </div>
+
+      <fieldset>
+        <legend class="label">New-domain bonus tiers</legend>
+        <p class="hint">A domain younger than a tier's age limit earns that tier's bonus. Only the best qualifying tier is
+          awarded — they don't stack. Leave all rows empty for no new-domain bonus.</p>
+        <table class="table table-compact tiers" data-tiers>
+          <thead><tr><th>Younger than (days)</th><th>Bonus</th><th></th></tr></thead>
+          <tbody data-tier-rows>
+          {% for t in (current.new_domain_tiers or [])|sort(attribute='max_age_days') %}
+            <tr data-tier-row><td><input class="input input-narrow" type="number" min="1" name="tier_days" value="{{ t.max_age_days }}" aria-label="Age limit in days"></td>
+              <td><input class="input input-narrow" type="number" min="0" name="tier_bonus" value="{{ t.bonus }}" aria-label="Bonus points"></td>
+              <td><button type="button" class="btn btn-ghost btn-icon" data-remove-tier aria-label="Remove tier">&times;</button></td></tr>
+          {% endfor %}
+            <tr data-tier-row><td><input class="input input-narrow" type="number" min="1" name="tier_days" aria-label="Age limit in days"></td>
+              <td><input class="input input-narrow" type="number" min="0" name="tier_bonus" aria-label="Bonus points"></td>
+              <td><button type="button" class="btn btn-ghost btn-icon" data-remove-tier aria-label="Remove tier">&times;</button></td></tr>
+          </tbody>
+        </table>
+        <button type="button" class="btn btn-ghost btn-sm" data-add-tier>+ Add tier</button>
+      </fieldset>
+
+      <div class="field"><label class="label" for="note">Note <span class="muted">(optional, shown in history and audit log)</span></label>
+        <input class="input" id="note" name="note" maxlength="300"></div>
+      <div><button class="btn btn-primary">Save as new version</button></div>
+      <p class="hint">Changes apply to submissions scored from now on. Existing points only change when you rescore.</p>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">Rules</h2>
+    <ul class="bullets small">
+      <li>If the domain doesn't resolve, the whole submission scores 0 — wallets included.</li>
+      <li>A domain or wallet the user was already credited for this CTF scores 0 (new wallets on a repeated domain still score).</li>
+      <li>The same 0x address on two different chains counts as two wallets.</li>
+      <li>“Not on URLScan” means no scan existed before this platform scanned it.</li>
+    </ul>
+    <hr class="sep">
+    <h3 class="card-title">Rescore all</h3>
+    <p class="small muted">Re-applies the current version to every enriched submission in {{ ctf.name }}. Differences are
+      recorded as “rescored” events, so the score graph and ledger show exactly what changed. Manual adjustments are kept.</p>
+    <form method="post" action="{{ url_for('admin.scoring_rescore') }}"
+          data-confirm="Re-apply the current scoring rules to every submission in {{ ctf.name }}?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-danger btn-sm">Rescore all submissions</button>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <h2 class="card-title">Version history</h2>
+  <table class="table table-compact">
+    <thead><tr><th>Version</th><th>Saved</th><th>By</th><th class="num">Website</th><th class="num">Wallet</th><th class="num">Not on URLScan</th><th>New-domain tiers</th><th>Note</th></tr></thead>
+    <tbody>
+    {% for c in history %}
+      <tr><td>#{{ c.id }}{% if loop.first %} <span class="badge badge-ok">live</span>{% endif %}</td>
+        <td class="small nowrap">{{ c.created_at|localdt('%b %d %H:%M') }}</td><td class="small">{{ c.created_by.username if c.created_by else 'system' }}</td>
+        <td class="num">{{ c.website_points }}</td><td class="num">{{ c.wallet_points }}</td><td class="num">{{ c.not_on_urlscan_bonus }}</td>
+        <td class="small">{{ c.new_domain_tiers|tiers }}</td><td class="small">{{ c.note or '' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

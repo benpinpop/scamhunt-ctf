@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "partials/_forms.html" import field, password_field %}
+{% block title %}Create account{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block content %}
+<section class="card auth-card">
+  <h1 class="card-title">Create your account</h1>
+  <p class="muted">Pick a handle for the leaderboard. You can't change it later.</p>
+  <form method="post" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.username, autocomplete='username', autofocus=true) }}
+    {{ password_field(form.password, config.PASSWORD_MIN_LENGTH, username_input=form.username.id, confirm_input=form.confirm.id) }}
+    {{ field(form.confirm, autocomplete='new-password') }}
+    {% if invite_required %}{{ field(form.invite_code, autocomplete='off') }}{% endif %}
+    <button type="submit" class="btn btn-primary btn-block">Create account</button>
+  </form>
+  <p class="auth-alt">Already registered? <a href="{{ url_for('auth.login') }}">Sign in</a></p>
+</section>
+{% endblock %}

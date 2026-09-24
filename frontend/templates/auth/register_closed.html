@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Registration closed{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block content %}
+<section class="card auth-card">
+  <h1 class="card-title">Registration is closed</h1>
+  <p class="muted">Accounts for this event are created by the organisers. Contact an admin if you should have access.</p>
+  <a class="btn btn-primary btn-block" href="{{ url_for('auth.login') }}">Go to sign in</a>
+</section>
+{% endblock %}
