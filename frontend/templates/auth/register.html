@@ -9,6 +9,7 @@
   <form method="post" novalidate>
     {{ form.hidden_tag() }}
     {{ field(form.username, autocomplete='username', autofocus=true) }}
+    <p class="hint">Use at least {{ config.PASSWORD_MIN_LENGTH }} characters. No uppercase, number, or symbol combination is required.</p>
     {{ password_field(form.password, config.PASSWORD_MIN_LENGTH, username_input=form.username.id, confirm_input=form.confirm.id) }}
     {{ field(form.confirm, autocomplete='new-password') }}
     {% if invite_required %}{{ field(form.invite_code, autocomplete='off') }}{% endif %}

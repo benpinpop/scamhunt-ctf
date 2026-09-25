@@ -91,20 +91,19 @@ def test_admin_cannot_delete_or_disable_self_or_remove_last_admin(admin_client, 
         assert me.is_admin and not me.is_disabled and me.deleted_at is None
 
 
-def test_disable_enable_and_reset_password(client, app, hunter, admin_client, login, get_user):
+def test_disable_enable_and_set_password(client, app, hunter, admin_client, login, get_user):
     admin_client.post(f"/admin/users/{hunter}/disable", data={"reason": "spam"})
     assert get_user(hunter).is_disabled and get_user(hunter).disabled_reason == "spam"
     admin_client.post(f"/admin/users/{hunter}/enable")
     assert not get_user(hunter).is_disabled
-    page = admin_client.post(f"/admin/users/{hunter}/reset-password")
-    assert page.status_code == 200 and b"Temporary password" in page.data
-    import re
-
-    temporary = re.search(rb'<p class="secret mono"[^>]*>([^<]+)</p>', page.data).group(1).decode()
-    assert get_user(hunter).must_change_password
+    password = "Admin-selected-password"
+    page = admin_client.post(f"/admin/users/{hunter}/reset-password",
+                             data={"password": password, "confirm": password})
+    assert page.status_code == 302
+    assert not get_user(hunter).must_change_password
     assert client.get("/account").status_code == 302  # signed out everywhere
-    assert login(client, password=temporary).status_code == 302
-    assert client.get("/").headers["Location"].endswith("/account/password")
+    assert login(client, password=password).status_code == 302
+    assert client.get("/").status_code == 200
 
 
 def test_ctf_window_from_minute_dropdowns(admin_client, app, open_ctf):

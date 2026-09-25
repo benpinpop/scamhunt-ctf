@@ -19,9 +19,8 @@ def test_strong_passwords_accepted(pw):
 @pytest.mark.parametrize(
     "pw, fragment",
     [
-        ("Sh0rt!pw", "at least 12"),
+        ("Short7!", "at least 8"),
         ("alllowercaseonly", None),         # 16 chars -> passphrase exemption, but check it's otherwise fine
-        ("lowercaseonly1", "Mix at least 3"),
         ("Password123!", "too common"),
         ("P@ssw0rd2024!!", "too common"),
         ("Welcome2026!!", "too common"),
@@ -68,6 +67,10 @@ def test_max_length_enforced():
 def test_min_length_is_configurable():
     assert any("at least 20" in p for p in password_problems("Tr1cky-Falcon-Ri", min_length=20))
     assert password_problems("mZ7#qLp2", min_length=8) == []
+
+
+def test_passwords_do_not_require_character_classes():
+    assert password_problems("lowercase", min_length=8) == []
 
 
 def test_empty_password():

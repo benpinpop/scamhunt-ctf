@@ -52,6 +52,26 @@ class RegisterForm(FlaskForm):
         )
 
 
+class AdminPasswordForm(FlaskForm):
+    password = PasswordField("New password", validators=[DataRequired()])
+    confirm = PasswordField(
+        "Confirm password",
+        validators=[DataRequired(), EqualTo("password", message="Passwords do not match.")],
+    )
+
+    def __init__(self, *args, username: str = "", **kwargs):
+        super().__init__(*args, **kwargs)
+        self._username = username
+
+    def validate_password(self, field):
+        _raise_all(
+            field,
+            password_problems(
+                field.data, username=self._username, min_length=current_app.config["PASSWORD_MIN_LENGTH"]
+            ),
+        )
+
+
 class ChangePasswordForm(FlaskForm):
     current_password = PasswordField("Current password", validators=[DataRequired(), Length(max=MAX_LENGTH)])
     new_password = PasswordField("New password", validators=[DataRequired()])

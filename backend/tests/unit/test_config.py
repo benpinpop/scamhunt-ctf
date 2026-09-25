@@ -104,7 +104,7 @@ def test_env_file_with_real_secret_is_valid(load_config):
         ({"REGISTRATION_MODE": "invite_code", "REGISTRATION_CODE": ""}, "REGISTRATION_CODE"),
         ({"URLSCAN_SCAN_VISIBILITY": "secret"}, "URLSCAN_SCAN_VISIBILITY"),
         ({"DISPLAY_TIMEZONE": "Mars/Olympus_Mons"}, "DISPLAY_TIMEZONE"),
-        ({"PASSWORD_MIN_LENGTH": "6"}, "PASSWORD_MIN_LENGTH"),
+        ({"PASSWORD_MIN_LENGTH": "7"}, "PASSWORD_MIN_LENGTH"),
         ({"DEFAULT_NEW_DOMAIN_TIERS": "7-20"}, "DEFAULT_NEW_DOMAIN_TIERS"),
         ({"DEFAULT_NEW_DOMAIN_TIERS": "7:20,7:10"}, "DEFAULT_NEW_DOMAIN_TIERS"),
         ({"DATABASE_URL": ""}, "DATABASE_URL"),

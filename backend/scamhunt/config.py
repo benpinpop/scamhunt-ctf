@@ -91,7 +91,7 @@ class Config:
     # New accounts start disabled ("pending approval"): they can log in but not
     # submit until an admin enables them. Fits "vetted participants".
     NEW_ACCOUNTS_REQUIRE_APPROVAL = env_bool("NEW_ACCOUNTS_REQUIRE_APPROVAL", False)
-    PASSWORD_MIN_LENGTH = env_int("PASSWORD_MIN_LENGTH", 12)
+    PASSWORD_MIN_LENGTH = env_int("PASSWORD_MIN_LENGTH", 8)
 
     # Seeded on first start by `flask seed`; forced password change on first login.
     ADMIN_USERNAME = env_str("ADMIN_USERNAME", "admin")

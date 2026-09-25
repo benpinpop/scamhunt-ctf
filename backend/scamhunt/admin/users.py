@@ -17,6 +17,7 @@ from ..services.leaderboard import ctf_for_view
 from ..services.scoring import adjust_user_score, user_total
 from ..services.submissions import feed_rows
 from ..services.users_admin import AdminActionError, anonymize, reset_password, set_admin, set_disabled
+from ..auth.forms import AdminPasswordForm
 from . import bp, done, reason_from_form
 
 PAGE_SIZE = 100
@@ -143,16 +144,20 @@ def delete_user(user_id: int):
     return _act(user_id, action)
 
 
-@bp.route("/users/<int:user_id>/reset-password", methods=["POST"])
+@bp.route("/users/<int:user_id>/reset-password", methods=["GET", "POST"])
 def reset_user_password(user_id: int):
     user = _user_or_404(user_id)
-    try:
-        temporary = reset_password(user, actor=current_user._get_current_object())
-    except AdminActionError as exc:
-        return done(str(exc), category="error", fallback=url_for(".user_detail", user_id=user_id))
-    db.session.commit()
-    # Rendered directly (not flashed) so the password never sits in a cookie.
-    return render_template("admin/password_reset.html", user=user, temporary=temporary)
+    form = AdminPasswordForm(username=user.username)
+    if form.validate_on_submit():
+        try:
+            reset_password(user, form.password.data, actor=current_user._get_current_object())
+        except AdminActionError as exc:
+            form.password.errors.append(str(exc))
+        else:
+            db.session.commit()
+            return done(f"Password updated for {user.username}; existing sessions were signed out.",
+                        fallback=url_for(".user_detail", user_id=user_id))
+    return render_template("admin/password_reset.html", user=user, form=form)
 
 
 @bp.route("/users/<int:user_id>/adjust", methods=["POST"])

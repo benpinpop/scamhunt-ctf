@@ -41,7 +41,7 @@
 
   // ---- Password checklist (guidance; the server enforces the real policy) --
   function initPasswordChecklist(input) {
-    var minLength = parseInt(input.getAttribute("data-min-length") || "12", 10);
+    var minLength = parseInt(input.getAttribute("data-min-length") || "8", 10);
     var usernameInput = document.getElementById(input.getAttribute("data-username-input") || "");
     var fixedUsername = input.getAttribute("data-username") || "";
     var confirmInput = document.getElementById(input.getAttribute("data-confirm-input") || "");
@@ -51,7 +51,6 @@
     list.setAttribute("aria-live", "polite");
     var items = {
       length: "At least " + minLength + " characters",
-      variety: "3 of: lowercase, uppercase, digit, symbol — or 16+ characters",
       username: "Doesn't contain your username",
       match: "Passwords match"
     };
@@ -74,11 +73,9 @@
 
     function update() {
       var pw = input.value;
-      var classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(function (re) { return re.test(pw); }).length;
       var uname = (usernameInput ? usernameInput.value : fixedUsername).trim().toLowerCase();
       var empty = pw.length === 0;
       set("length", empty ? null : pw.length >= minLength);
-      set("variety", empty ? null : (classes >= 3 || pw.length >= 16));
       set("username", empty || uname.length < 3 ? null : pw.toLowerCase().indexOf(uname) === -1);
       if (confirmInput) {
         set("match", confirmInput.value.length === 0 ? null : confirmInput.value === pw);

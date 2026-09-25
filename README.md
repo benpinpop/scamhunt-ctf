@@ -249,8 +249,8 @@ are written as text, so an exported sheet can't run formulas planted in a URL.
 - **argon2id** password hashing (argon2-cffi, RFC 9106 low-memory profile), with hashes upgraded
   transparently. Unknown usernames still pay the cost of a hash, so response timing doesn't reveal
   which accounts exist.
-- **Password policy:** at least 12 characters, and either 3 of 4 character classes or a passphrase
-  of 16+ characters. It must not contain the username, and it rejects common patterns
+- **Password policy:** at least 8 characters with no character-composition requirement. It must
+  not contain the username, and it rejects common patterns
   (`Password123!`, `P@ssw0rd`), keyboard runs and repetition. A live checklist in the form shows
   the rules.
 - **Sessions:** without "remember me", the session ends when the browser closes (or after 12 h).

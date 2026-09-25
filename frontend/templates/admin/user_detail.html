@@ -46,11 +46,7 @@
       </form>
       {% endif %}
 
-      <form method="post" action="{{ url_for('admin.reset_user_password', user_id=user.id) }}"
-            data-confirm="Reset {{ user.username }}'s password? They'll be signed out everywhere and get a temporary password.">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="btn btn-ghost btn-sm">Reset password…</button>
-      </form>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.reset_user_password', user_id=user.id) }}">Set password…</a>
 
       {% if not is_self %}
       <form method="post" action="{{ url_for('admin.toggle_admin', user_id=user.id) }}"

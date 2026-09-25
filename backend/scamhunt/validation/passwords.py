@@ -4,9 +4,8 @@ Follows the spirit of NIST SP 800-63B: length first, reject predictable
 passwords, and allow long passphrases without composition rules.
 
 Rules
-  1. At least ``min_length`` (default 12) and at most 128 characters.
-  2. At least 3 of 4 character classes (lower, upper, digit, symbol) —
-     OR a passphrase of 16+ characters, which is exempt.
+    1. At least ``min_length`` (default 8) and at most 128 characters.
+    2. No character-composition requirement; reject predictable passwords below.
   3. Must not contain the username.
   4. Must not be a common password pattern: a common base word with
      digits/symbols bolted on ("Password123!", "Welcome2026!"), leetspeak
@@ -21,7 +20,6 @@ from __future__ import annotations
 import re
 
 MAX_LENGTH = 128
-PASSPHRASE_LENGTH = 16
 SEQUENCE_RUN = 5
 
 # Base words that dominate breach corpora once digits/symbols are stripped,
@@ -57,15 +55,6 @@ _REPEAT_RE = re.compile(r"(.)\1{3,}")
 _EDGE_NON_LETTERS_RE = re.compile(r"^[^a-z]+|[^a-z]+$")
 
 
-def _char_class_count(pw: str) -> int:
-    return sum((
-        any(c.islower() for c in pw),
-        any(c.isupper() for c in pw),
-        any(c.isdigit() for c in pw),
-        any(not c.isalnum() for c in pw),
-    ))
-
-
 def _has_sequence(pw_lower: str) -> bool:
     for seq in _SEQUENCES:
         for s in (seq, seq[::-1]):
@@ -99,7 +88,7 @@ def _is_common(pw: str) -> bool:
     return any(tok in deleeted for tok in FORBIDDEN_SUBSTRINGS)
 
 
-def password_problems(password: str, *, username: str | None = None, min_length: int = 12) -> list[str]:
+def password_problems(password: str, *, username: str | None = None, min_length: int = 8) -> list[str]:
     """Return a list of human-readable problems; empty means the password is acceptable."""
     pw = password or ""
     problems: list[str] = []
@@ -108,11 +97,6 @@ def password_problems(password: str, *, username: str | None = None, min_length:
         problems.append(f"Use at least {min_length} characters.")
     if len(pw) > MAX_LENGTH:
         problems.append(f"Use at most {MAX_LENGTH} characters.")
-    if len(pw) < PASSPHRASE_LENGTH and _char_class_count(pw) < 3:
-        problems.append(
-            "Mix at least 3 of: lowercase, uppercase, digits, symbols — "
-            f"or use a passphrase of {PASSPHRASE_LENGTH}+ characters."
-        )
     if username and len(username) >= 3:
         uname = username.lower()
         if uname in pw.lower() or uname in pw.lower().translate(_LEET):

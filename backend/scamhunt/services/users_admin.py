@@ -1,7 +1,6 @@
 """Admin operations on accounts. Every change is audited; callers commit."""
 from __future__ import annotations
 
-import secrets
 from datetime import UTC, datetime
 
 from sqlalchemy import func, select, update
@@ -43,16 +42,13 @@ def set_disabled(user: User, disabled: bool, *, actor: User, reason: str | None)
                  new_value={"disabled": disabled, "reason": user.disabled_reason}, reason=reason)
 
 
-def reset_password(user: User, *, actor: User) -> str:
-    """Set a random temporary password (shown once); the user must change it
-    at next login and all their sessions are signed out."""
+def reset_password(user: User, password: str, *, actor: User) -> None:
+    """Set an admin-selected password and sign out all existing sessions."""
     if user.is_deleted:
         raise AdminActionError("This account has been deleted.")
-    temporary = secrets.token_urlsafe(12)
-    set_password(user, temporary, force_change=True)
+    set_password(user, password, force_change=False)
     record_audit("user.password_reset", actor=actor, target_type="user", target_id=user.id,
                  target_label=user.username)
-    return temporary
 
 
 def set_admin(user: User, make_admin: bool, *, actor: User) -> None:
