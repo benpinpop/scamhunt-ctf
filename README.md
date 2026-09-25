@@ -1,4 +1,4 @@
-# ScamHunt CTF
+# ScamBusters CTF
 
 A self-hosted competition platform where participants find **live scam websites** and the **crypto
 wallets** they collect into. Every submission is checked automatically (DNS liveness, URLScan.io

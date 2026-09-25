@@ -91,6 +91,13 @@ def test_insecure_secret_is_rejected(load_config, secret):
         module.validate_config(cfg)
 
 
+@pytest.mark.parametrize("password", ["", "change-this", "replace-with-a-long-random-password", "ScamHunt!ChangeMe", "short"])
+def test_insecure_admin_password_is_rejected(load_config, password):
+    module, cfg = load_config(_base_env(SECRET_KEY=REAL_SECRET, ADMIN_PASSWORD=password))
+    with pytest.raises(RuntimeError, match="ADMIN_PASSWORD"):
+        module.validate_config(cfg)
+
+
 def test_env_file_with_real_secret_is_valid(load_config):
     module, cfg = load_config(_base_env(SECRET_KEY=REAL_SECRET))
     module.validate_config(cfg)  # does not raise
@@ -122,7 +129,8 @@ def test_invalid_settings_fail_fast(load_config, overrides, message):
 
 def test_code_defaults_are_workshop_friendly(load_config):
     """Defaults when a variable is missing from the env file entirely."""
-    module, cfg = load_config({"SECRET_KEY": REAL_SECRET, "DATABASE_URL": COMPOSE_DATABASE_URL})
+    module, cfg = load_config({"SECRET_KEY": REAL_SECRET, "DATABASE_URL": COMPOSE_DATABASE_URL,
+                               "ADMIN_PASSWORD": "workshop-admin-password"})
     module.validate_config(cfg)
     assert cfg["LOGIN_RATE_LIMIT_USERNAME"] == "10 per 15 minutes"
     assert cfg["SUBMISSION_RATE_LIMIT"] == "40 per minute"
@@ -131,6 +139,12 @@ def test_code_defaults_are_workshop_friendly(load_config):
     assert cfg["DEFAULT_NEW_DOMAIN_TIERS"] == "7:20,30:10"
     assert cfg["REGISTRATION_MODE"] == "invite_code"
     assert cfg["REGISTRATION_CODE"] == "scamhunt-workshop"
+    assert cfg["CTF_NAME"] == "ScamBusters CTF"
+
+
+def test_ctf_name_can_be_overridden(load_config):
+    _, cfg = load_config({"CTF_NAME": "Autumn ScamBusters"})
+    assert cfg["CTF_NAME"] == "Autumn ScamBusters"
 
 
 @pytest.mark.skipif(not ENV_EXAMPLE.exists(), reason=".env.example is not shipped in the test image")
@@ -140,7 +154,8 @@ def test_env_example_matches_code_defaults(load_config):
     with pytest.raises(RuntimeError, match="SECRET_KEY"):  # placeholder must never start
         module.validate_config(cfg)
     module, cfg = load_config({**env, "SECRET_KEY": REAL_SECRET})
-    module.validate_config(cfg)
+    with pytest.raises(RuntimeError, match="ADMIN_PASSWORD"):
+        module.validate_config(cfg)
     assert cfg["REGISTRATION_CODE"] == "scamhunt-workshop"
     assert cfg["DEFAULT_NEW_DOMAIN_TIERS"] == "7:20,30:10"
     assert cfg["LOGIN_RATE_LIMIT_USERNAME"] == "10 per 15 minutes"

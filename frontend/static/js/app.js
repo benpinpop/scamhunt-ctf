@@ -1,4 +1,4 @@
-/* ScamHunt CTF — progressive enhancement only. Every page works without JS;
+/* ScamBusters CTF — progressive enhancement only. Every page works without JS;
    this adds live countdowns, a password checklist and small conveniences.
    Loaded as an external file (the CSP forbids inline scripts). */
 (function () {

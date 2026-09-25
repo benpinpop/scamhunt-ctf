@@ -15,9 +15,11 @@ MIGRATIONS_DIR = ROOT_DIR / "backend" / "migrations"
 # Placeholder values from .env.example that must never reach production.
 INSECURE_SECRET_KEYS = {"", "change-me", "dev", "replace-with-output-of-openssl-rand-hex-32"}
 
-# Documented first-run admin password; `flask seed` warns when it is still in use,
-# and the account is forced to change it at first login.
-DEFAULT_ADMIN_PASSWORD = "ScamHunt!ChangeMe"  # noqa: S105
+# There is no usable built-in admin password; production requires ADMIN_PASSWORD.
+DEFAULT_ADMIN_PASSWORD = ""
+INSECURE_ADMIN_PASSWORDS = {"", "change-this", "replace-with-a-long-random-password", "ScamHunt!ChangeMe"}
+# Default site/CTF display name; override with CTF_NAME for each deployment.
+DEFAULT_CTF_NAME = "ScamBusters CTF"
 # Default workshop invite code (share it with participants; change it per event).
 DEFAULT_REGISTRATION_CODE = "scamhunt-workshop"
 
@@ -46,6 +48,7 @@ def env_int(name: str, default: int) -> int:
 class Config:
     # --- Core -----------------------------------------------------------
     ENV_NAME = env_str("SCAMHUNT_ENV", "production")  # production | development
+    CTF_NAME = env_str("CTF_NAME", DEFAULT_CTF_NAME)
     SECRET_KEY = env_str("SECRET_KEY")
     DISPLAY_TIMEZONE = env_str("DISPLAY_TIMEZONE", "UTC")
     TRUSTED_PROXY_COUNT = env_int("TRUSTED_PROXY_COUNT", 1)  # nginx in front = 1
@@ -151,6 +154,11 @@ def validate_config(config: dict) -> None:
         if secret in INSECURE_SECRET_KEYS or len(secret) < 32:
             problems.append("SECRET_KEY must be set to a random value of at least 32 characters "
                             "(e.g. `openssl rand -hex 32`).")
+        admin_password = config.get("ADMIN_PASSWORD") or ""
+        if admin_password in INSECURE_ADMIN_PASSWORDS or len(admin_password) < 8:
+            problems.append(
+                "ADMIN_PASSWORD must be changed from the documented placeholder/default and be at least 8 characters."
+            )
     if config.get("REGISTRATION_MODE") not in {"open", "invite_code", "closed"}:
         problems.append("REGISTRATION_MODE must be one of: open, invite_code, closed.")
     if config.get("REGISTRATION_MODE") == "invite_code" and not config.get("REGISTRATION_CODE"):

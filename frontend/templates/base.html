@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>{% block title %}Home{% endblock %} · ScamHunt CTF</title>
+  <title>{% block title %}Home{% endblock %} · {{ config.CTF_NAME }}</title>
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v={{ app_version }}">
   <script src="{{ url_for('static', filename='js/app.js') }}?v={{ app_version }}" defer></script>
@@ -14,9 +14,9 @@
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="{{ url_for('main.index') }}" aria-label="ScamHunt CTF home">
+      <a class="brand" href="{{ url_for('main.index') }}" aria-label="{{ config.CTF_NAME }} home">
         <img src="{{ url_for('static', filename='img/favicon.svg') }}" alt="" width="26" height="26">
-        <span>ScamHunt</span><span class="brand-ctf">CTF</span>
+        <span>{{ config.CTF_NAME }}</span>
       </a>
 
       {% if current_user.is_authenticated %}
@@ -57,7 +57,7 @@
   </main>
 
   <footer class="footer">
-    ScamHunt CTF v{{ app_version }} · times shown in {{ display_timezone }}
+    {{ config.CTF_NAME }} v{{ app_version }} · times shown in {{ display_timezone }}
   </footer>
 </body>
 </html>

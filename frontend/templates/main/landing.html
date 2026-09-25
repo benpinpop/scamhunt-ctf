@@ -1,20 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Welcome{% endblock %}
 {% block content %}
-<section class="hero">
-  <p class="eyebrow">Crowdsourced threat intelligence</p>
-  <h1>Hunt live scam sites.<br>Report the wallets.<br><span class="accent">Climb the board.</span></h1>
-  <p class="lead">
-    ScamHunt CTF is a timed competition for vetted participants. Find active scam websites and the
-    crypto wallets they collect into, submit them, and earn points — with bonuses for fresh domains
-    nobody has indexed yet.
-  </p>
-  <div class="hero-actions">
-    <a class="btn btn-primary" href="{{ url_for('auth.login') }}">Sign in</a>
-    {% if registration_mode != 'closed' %}
-    <a class="btn btn-ghost" href="{{ url_for('auth.register') }}">Create an account</a>
-    {% endif %}
-  </div>
+<section class="card">
+  <h1 class="card-title">Welcome to {{ config.CTF_NAME }}!</h1>
+  {% if registration_mode != 'closed' %}
+  <p class="lead">Please create an account and wait for further instructions.</p>
+  <a class="btn btn-primary" href="{{ url_for('auth.register') }}">Create an account</a>
+  {% else %}
+  <p class="lead">Registration is currently closed. Please wait for further instructions.</p>
+  {% endif %}
 </section>
 
 <div class="grid grid-2">

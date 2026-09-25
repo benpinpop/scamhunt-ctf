@@ -13,7 +13,6 @@ from flask import current_app
 from sqlalchemy import select
 
 from .audit import record_audit
-from .config import DEFAULT_ADMIN_PASSWORD
 from .extensions import db
 from .models import CTF, User
 from .services.ctfs import create_ctf
@@ -56,11 +55,9 @@ def register_cli(app) -> None:
             record_audit("user.seed_admin", actor_label="system", target_type="user",
                          target_id=user.id, target_label=user.username)
             click.secho(f"✓ Created admin {username!r}. The password must be changed at first login.", fg="green")
-            if cfg["ADMIN_PASSWORD"] == DEFAULT_ADMIN_PASSWORD:
-                click.secho("  ! Using the built-in default ADMIN_PASSWORD — sign in and change it now.", fg="yellow")
 
         if db.session.scalar(select(CTF.id).limit(1)) is None:
-            ctf = create_ctf("ScamHunt CTF #1")
+            ctf = create_ctf(f"{current_app.config['CTF_NAME']} #1")
             record_audit("ctf.create", actor_label="system", target_type="ctf", target_id=ctf.id,
                          target_label=ctf.name, ctf_id=ctf.id)
             click.secho(f"✓ Created CTF {ctf.name!r} (unscheduled — set its window in the admin panel).", fg="green")
