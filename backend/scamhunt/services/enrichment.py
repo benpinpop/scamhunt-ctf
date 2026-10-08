@@ -200,7 +200,7 @@ def ensure_urlscan(intel: DomainIntel, is_live: bool, deps: EnrichmentDeps, now:
     try:
         if status in ("pending", "skipped"):
             search = client.search_domain(intel.domain)
-            intel.urlscan_search_json = search
+            intel.urlscan_search_json = us.sanitize_json(search)
             intel.urlscan_checked_at = now
             exclude = {str(intel.platform_scan_uuid)} if intel.platform_scan_uuid else set()
             hit = us.newest_result(search, exclude=exclude)
@@ -256,6 +256,8 @@ def as_uuid(value) -> uuid_mod.UUID | None:
 
 
 def store_result(intel: DomainIntel, uuid: str, result: dict | None, hit: dict | None, deps: EnrichmentDeps) -> None:
+    result = us.sanitize_json(result)
+    hit = us.sanitize_json(hit)
     intel.urlscan_uuid = as_uuid(uuid)
     intel.urlscan_result_json = result
     intel.urlscan_scan_time = us.scan_time(result) or us.scan_time(hit)

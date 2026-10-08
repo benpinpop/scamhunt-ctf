@@ -170,8 +170,8 @@ def validate_config(config: dict) -> None:
         problems.append("REGISTRATION_MODE=invite_code requires REGISTRATION_CODE.")
     if config.get("URLSCAN_SCAN_VISIBILITY") not in {"public", "unlisted", "private"}:
         problems.append("URLSCAN_SCAN_VISIBILITY must be public, unlisted or private.")
-    if not 0 <= config.get("URLSCAN_SCORE_REVIEW_THRESHOLD", 70) <= 100:
-        problems.append("URLSCAN_SCORE_REVIEW_THRESHOLD must be between 0 and 100.")
+    if not -100 <= config.get("URLSCAN_SCORE_REVIEW_THRESHOLD", 70) <= 100:
+        problems.append("URLSCAN_SCORE_REVIEW_THRESHOLD must be between -100 and 100.")
     if config.get("PASSWORD_MIN_LENGTH", 0) < 8:
         problems.append("PASSWORD_MIN_LENGTH must be at least 8.")
     try:

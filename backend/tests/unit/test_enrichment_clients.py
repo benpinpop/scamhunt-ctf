@@ -86,11 +86,18 @@ def test_result_helpers():
 
 
 def test_verdict_score():
+    assert us.verdict_score({"verdicts": {"engines": {"score": -100}}}) == -100
     assert us.verdict_score({"verdicts": {"engines": {"score": 69}}}) == 69
     assert us.verdict_score({"verdicts": {"engines": {"score": 69.9}}}) == 69
+    assert us.verdict_score({"verdicts": {"engines": {"score": -101}}}) is None
     assert us.verdict_score({"verdicts": {"engines": {"score": 101}}}) is None
     assert us.verdict_score({"verdicts": {"engines": {"score": "69"}}}) is None
     assert us.verdict_score({}) is None
+
+
+def test_sanitize_json_removes_nul_characters_recursively():
+    payload = {"body\x00key": ["prefix\x00suffix", {"nested": "\x00"}]}
+    assert us.sanitize_json(payload) == {"bodykey": ["prefixsuffix", {"nested": ""}]}
 
 
 def test_get_result_pending_returns_none():

@@ -61,8 +61,8 @@ def _coerce(definition: SettingDef, value: Any) -> Any:
             value = int(value)
         except (TypeError, ValueError) as exc:
             raise SettingError(f"{definition.label} must be a whole number.") from exc
-        if not 0 <= value <= 100:
-            raise SettingError(f"{definition.label} must be between 0 and 100.")
+        if not -100 <= value <= 100:
+            raise SettingError(f"{definition.label} must be between -100 and 100.")
         return value
     value = "" if value is None else str(value).strip()
     if definition.kind == "choice" and value not in definition.choices:

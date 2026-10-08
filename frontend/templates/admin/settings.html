@@ -25,7 +25,7 @@
         <input class="input" id="set-{{ d.key }}" name="{{ d.key }}" type="password" autocomplete="new-password"
                placeholder="{{ s.value if s.is_set else 'not set' }}">
       {% elif d.kind == 'int' %}
-        <input class="input input-sm" id="set-{{ d.key }}" name="{{ d.key }}" type="number" min="0" max="100" value="{{ s.value }}">
+        <input class="input input-sm" id="set-{{ d.key }}" name="{{ d.key }}" type="number" min="-100" max="100" value="{{ s.value }}">
       {% else %}
         <input class="input" id="set-{{ d.key }}" name="{{ d.key }}" value="{{ s.value or '' }}" autocomplete="off">
       {% endif %}

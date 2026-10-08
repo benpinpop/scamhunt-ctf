@@ -52,7 +52,7 @@
       {% if intel.urlscan_uuid %}<div><dt>URLScan result</dt><dd><a href="{{ urlscan_base }}/result/{{ intel.urlscan_uuid }}/" target="_blank" rel="noopener noreferrer">{{ intel.urlscan_uuid }}</a></dd></div>{% endif %}
       {% if intel.platform_scan_uuid %}<div><dt>Scan we submitted</dt><dd class="mono small">{{ intel.platform_scan_uuid }} ({{ intel.platform_scan_visibility }})</dd></div>{% endif %}
       {% endif %}
-      <div><dt>URLScan engine score</dt><dd>{% if submission.urlscan_score is not none %}{{ submission.urlscan_score }} / 100{% else %}unknown{% endif %}
+      <div><dt>URLScan engine score</dt><dd>{% if submission.urlscan_score is not none %}{{ submission.urlscan_score }} / 100 (range: -100 to 100){% else %}unknown{% endif %}
         {% if submission.urlscan_score is not none and submission.urlscan_score < urlscan_score_review_threshold and not submission.urlscan_score_reviewed %}<span class="badge badge-warn">review needed</span>{% elif submission.urlscan_score_reviewed %}<span class="badge badge-ok">reviewed</span>{% endif %}</dd></div>
     </dl>
     <form method="post" action="{{ url_for('admin.reenrich', submission_id=submission.id) }}" class="inline-actions">

@@ -110,6 +110,17 @@ def parse_time(value: str | None) -> datetime | None:
         return None
 
 
+def sanitize_json(value: Any) -> Any:
+    """Remove NUL characters that PostgreSQL JSONB cannot represent."""
+    if isinstance(value, dict):
+        return {sanitize_json(key): sanitize_json(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [sanitize_json(item) for item in value]
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    return value
+
+
 def newest_result(search: dict | None, *, exclude: set[str] | None = None,
                   before: datetime | None = None) -> dict | None:
     """Most recent scan in a search response, ignoring `exclude` uuids and,
@@ -155,6 +166,6 @@ def verdict_score(data: dict | None) -> int | None:
     score = (((data or {}).get("verdicts") or {}).get("engines") or {}).get("score")
     if isinstance(score, bool):
         return None
-    if isinstance(score, (int, float)) and 0 <= score <= 100:
+    if isinstance(score, (int, float)) and -100 <= score <= 100:
         return int(score)
     return None
