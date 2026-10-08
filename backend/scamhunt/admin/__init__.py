@@ -7,7 +7,7 @@ from flask_login import current_user
 from sqlalchemy import func, select, text
 
 from ..extensions import db
-from ..models import Submission, User
+from ..models import Submission, SubmissionWallet, User
 from ..services.ctfs import get_active_ctf
 from ..services.settings import get_setting
 from ..validation.redirects import safe_redirect_target
@@ -74,11 +74,32 @@ def index():
     ).one()
     active = get_active_ctf()
     enrichment = {}
+    awaiting_review = 0
+    submission_stats = {"submissions": 0, "domains": 0, "wallets": 0}
     if active is not None:
+        submission_stats = dict(db.session.execute(
+            select(
+                func.count(Submission.id).label("submissions"),
+                func.count(func.distinct(Submission.domain)).label("domains"),
+                select(func.count(func.distinct(SubmissionWallet.address_key)))
+                .where(SubmissionWallet.ctf_id == active.id)
+                .scalar_subquery()
+                .label("wallets"),
+            ).where(Submission.ctf_id == active.id)
+        ).mappings().one())
         enrichment = dict(db.session.execute(
             select(Submission.enrichment_status, func.count(Submission.id))
             .where(Submission.ctf_id == active.id).group_by(Submission.enrichment_status)
         ).all())
+        threshold = get_setting("urlscan_score_review_threshold")
+        awaiting_review = db.session.scalar(
+            select(func.count(Submission.id)).where(
+                Submission.ctf_id == active.id,
+                Submission.urlscan_score.is_not(None),
+                Submission.urlscan_score < threshold,
+                Submission.urlscan_score_reviewed.is_(False),
+            )
+        ) or 0
     has_key = bool(get_setting("urlscan_api_key"))
     checks = {
         "Database": _check_database(),
@@ -86,7 +107,8 @@ def index():
         "URLScan API key": {"ok": has_key, "detail": "configured" if has_key else "not set — enrichment skips URLScan"},
     }
     return render_template("admin/index.html", ctf=active, user_count=counts[0], admin_count=counts[1],
-                           disabled_count=counts[2], checks=checks, enrichment=enrichment)
+                           disabled_count=counts[2], checks=checks, enrichment=enrichment,
+                           awaiting_review=awaiting_review, submission_stats=submission_stats)
 
 
 from . import audit, ctf, exports, scoring, settings, submissions, users  # noqa: E402,F401

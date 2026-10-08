@@ -25,7 +25,7 @@ class SettingDef:
     key: str
     config_key: str
     label: str
-    kind: str  # "str" | "bool" | "choice"
+    kind: str  # "str" | "bool" | "choice" | "int"
     help: str = ""
     choices: tuple[str, ...] = ()
     secret: bool = False
@@ -46,6 +46,8 @@ SETTINGS: dict[str, SettingDef] = {d.key: d for d in (
                choices=("unlisted", "private", "public")),
     SettingDef("whois_fallback_enabled", "WHOIS_FALLBACK_ENABLED", "RDAP/WHOIS fallback for domain age", "bool",
                "Look up the registration date via RDAP when URLScan doesn't report a domain age."),
+    SettingDef("urlscan_score_review_threshold", "URLSCAN_SCORE_REVIEW_THRESHOLD", "URLScan review threshold", "int",
+               "Submissions with an engine score below this value stay unscored until an admin approves them. Default: 70."),
 )}
 
 
@@ -54,6 +56,14 @@ def _coerce(definition: SettingDef, value: Any) -> Any:
         if isinstance(value, bool):
             return value
         return str(value).strip().lower() in {"1", "true", "yes", "on"}
+    if definition.kind == "int":
+        try:
+            value = int(value)
+        except (TypeError, ValueError) as exc:
+            raise SettingError(f"{definition.label} must be a whole number.") from exc
+        if not 0 <= value <= 100:
+            raise SettingError(f"{definition.label} must be between 0 and 100.")
+        return value
     value = "" if value is None else str(value).strip()
     if definition.kind == "choice" and value not in definition.choices:
         raise SettingError(f"{definition.label}: choose one of {', '.join(definition.choices)}.")

@@ -13,7 +13,10 @@
     </div>
   </td>
   <td class="num">{{ s.wallets|length }}</td>
-  <td><div class="badges">{{ enrichment_badge(s.enrichment_status) }}{% if s.enrichment_status == 'complete' %} {{ live_badge(s.dns_is_live) }}{% endif %}</div></td>
+  <td><div class="badges">{{ enrichment_badge(s.enrichment_status) }}{% if s.enrichment_status == 'complete' %} {{ live_badge(s.dns_is_live) }}{% endif %}
+    {% if s.urlscan_score is not none %}<span class="badge {{ 'badge-bad' if s.urlscan_score < urlscan_score_review_threshold else 'badge-ok' }}">URLScan {{ s.urlscan_score }}</span>{% endif %}
+    {% if s.urlscan_score is not none and s.urlscan_score < urlscan_score_review_threshold and not s.urlscan_score_reviewed %}<span class="badge badge-warn">review needed</span>{% endif %}
+  </div></td>
   <td class="num">{{ pts(row.points) }}</td>
   <td><div class="actions">
     {% if s.status == 'active' %}

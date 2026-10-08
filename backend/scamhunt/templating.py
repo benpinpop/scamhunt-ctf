@@ -50,6 +50,7 @@ def register_template_helpers(app) -> None:
             "registration_mode": _registration_mode(app),
             "header_ctf": _header_ctf(),
             "now_utc": datetime.now(UTC),
+            "urlscan_score_review_threshold": _urlscan_score_review_threshold(app),
         }
 
 
@@ -65,6 +66,20 @@ def _registration_mode(app):
             db.session.rollback()
             g.registration_mode = app.config.get("REGISTRATION_MODE")
     return g.registration_mode
+
+
+def _urlscan_score_review_threshold(app):
+    if "urlscan_score_review_threshold" not in g:
+        try:
+            from .services.settings import get_setting
+
+            g.urlscan_score_review_threshold = get_setting("urlscan_score_review_threshold")
+        except Exception:  # noqa: BLE001 - fall back to env on DB trouble
+            from .extensions import db
+
+            db.session.rollback()
+            g.urlscan_score_review_threshold = app.config.get("URLSCAN_SCORE_REVIEW_THRESHOLD", 70)
+    return g.urlscan_score_review_threshold
 
 
 def _header_ctf():

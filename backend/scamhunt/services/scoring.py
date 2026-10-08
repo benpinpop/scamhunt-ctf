@@ -16,6 +16,7 @@ from ..audit import record_audit
 from ..extensions import db
 from ..models import CTF, ScoreEvent, ScoringConfig, Submission, SubmissionWallet, User
 from ..scoring.rules import SubmissionFacts, WalletFacts, compute_targets, total
+from .settings import get_setting
 
 ADJUSTMENT = "adjustment"
 _COMPONENT_ORDER = {"website": 0, "bonus_not_on_urlscan": 1, "bonus_new_domain": 2, "wallet": 3}
@@ -46,6 +47,31 @@ def facts_from(submission: Submission) -> SubmissionFacts:
             WalletFacts(w.id, w.status == SubmissionWallet.STATUS_ACTIVE, w.is_valid, w.self_duplicate)
             for w in submission.wallets
         ),
+    )
+
+
+def score_is_blocked(submission: Submission) -> bool:
+    threshold = get_setting("urlscan_score_review_threshold")
+    return (
+        submission.urlscan_score is not None
+        and submission.urlscan_score < threshold
+        and not submission.urlscan_score_reviewed
+    )
+
+
+def approve_urlscan_score(submission: Submission, *, actor: User, reason: str | None = None) -> None:
+    """Approve a low URLscan score and immediately release its rule points."""
+    if not score_is_blocked(submission):
+        return
+    before = submission_total(submission.id)
+    submission.urlscan_score_reviewed = True
+    apply_score(submission, cause="rescored", actor=actor, note=reason)
+    db.session.flush()
+    record_audit(
+        "submission.urlscan_score_review", actor=actor, target_type="submission", target_id=submission.id,
+        target_label=submission.domain, ctf_id=submission.ctf_id,
+        old_value={"urlscan_score": submission.urlscan_score, "points": before},
+        new_value={"urlscan_score_reviewed": True, "points": submission_total(submission.id)}, reason=reason,
     )
 
 
@@ -82,7 +108,7 @@ def apply_score(
 ) -> list[ScoreEvent]:
     """Bring the ledger in line with the rules for this submission."""
     config = config or latest_config(submission.ctf_id)
-    targets = compute_targets(facts_from(submission), config.rules())
+    targets = {} if score_is_blocked(submission) else compute_targets(facts_from(submission), config.rules())
     current = component_points(submission.id)
     events: list[ScoreEvent] = []
     keys = sorted(set(targets) | set(current), key=lambda k: (_COMPONENT_ORDER.get(k[0], 9), k[1] or 0))
@@ -113,6 +139,13 @@ def apply_score(
             ],
         }
         submission.scored_at = utcnow()
+    elif score_is_blocked(submission):
+        submission.score_detail = {
+            "blocked": True,
+            "reason": "URLScan engine score is below the review threshold.",
+            "urlscan_score": submission.urlscan_score,
+            "review_threshold": get_setting("urlscan_score_review_threshold"),
+        }
     return events
 
 

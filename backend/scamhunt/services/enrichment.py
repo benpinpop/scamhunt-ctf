@@ -57,6 +57,7 @@ class EnrichmentDeps:
     scan_timeout: int = 300
     poll_interval: int = 15
     max_attempts: int = 8
+    close_urlscan: bool = False
 
 
 def default_deps() -> EnrichmentDeps:
@@ -81,6 +82,7 @@ def default_deps() -> EnrichmentDeps:
         scan_timeout=cfg["URLSCAN_SCAN_TIMEOUT_SECONDS"],
         poll_interval=cfg["URLSCAN_POLL_INTERVAL_SECONDS"],
         max_attempts=cfg["ENRICHMENT_MAX_ATTEMPTS"],
+        close_urlscan=True,
     )
 
 
@@ -112,6 +114,8 @@ def claim(submission_id: int) -> bool:
 def run_enrichment(submission_id: int, deps: EnrichmentDeps | None = None) -> EnrichmentResult:
     deps = deps or default_deps()
     if not claim(submission_id):
+        if deps.close_urlscan and deps.urlscan is not None:
+            deps.urlscan.close()
         return EnrichmentResult("skipped")
     try:
         submission = db.session.get(Submission, submission_id)
@@ -155,6 +159,9 @@ def run_enrichment(submission_id: int, deps: EnrichmentDeps | None = None) -> En
         db.session.rollback()
         log.exception("Enrichment of submission %s failed unexpectedly", submission_id)
         return schedule_retry(submission_id, f"{type(exc).__name__}: {exc}", deps)
+    finally:
+        if deps.close_urlscan and deps.urlscan is not None:
+            deps.urlscan.close()
 
 
 def schedule_retry(submission_id: int, message: str, deps: EnrichmentDeps, *, delay: int | None = None,
@@ -281,6 +288,8 @@ def ensure_domain_age(intel: DomainIntel, deps: EnrichmentDeps, now: datetime) -
 def snapshot(submission: Submission, intel: DomainIntel) -> None:
     submission.found_on_urlscan = intel.found_on_urlscan
     submission.urlscan_uuid = intel.urlscan_uuid
+    submission.urlscan_score = us.verdict_score(intel.urlscan_result_json)
+    submission.urlscan_score_reviewed = False
     if intel.domain_created_at is not None:
         submission.domain_age_days = max(0, (submission.created_at - intel.domain_created_at).days)
     else:

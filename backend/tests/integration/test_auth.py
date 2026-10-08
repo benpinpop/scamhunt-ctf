@@ -34,6 +34,17 @@ def test_register_creates_argon2id_user_and_signs_in(client, app):
     assert b"Welcome back, Hunter_1" in client.get("/").data
 
 
+def test_register_records_cloudflared_forwarded_ip(client, app):
+    resp = client.post("/register", headers={"X-Forwarded-For": "203.0.113.42, 10.0.0.1"},
+                       data={"username": "Hunter_1", "password": STRONG_PASSWORD,
+                             "confirm": STRONG_PASSWORD})
+    assert resp.status_code == 302
+    from scamhunt.auth.service import find_user
+
+    with app.app_context():
+        assert str(find_user("hunter_1").registration_ip) == "203.0.113.42"
+
+
 def test_register_rejects_duplicate_username_case_insensitively(client, make_user, app):
     make_user("alice")
     resp = client.post("/register", data={"username": "ALICE", "password": STRONG_PASSWORD,

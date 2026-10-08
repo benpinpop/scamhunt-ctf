@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ipaddress
+
 from flask import current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 
@@ -39,6 +41,15 @@ def _failed_attempt(response) -> bool:
 def _start_session(user, *, remember: bool) -> None:
     session.clear()  # fresh session on privilege change (no fixation carry-over)
     login_user(user, remember=remember)
+
+
+def _signup_ip() -> str | None:
+    forwarded_for = request.headers.get("X-Forwarded-For", "")
+    candidate = forwarded_for.split(",", 1)[0].strip() or request.remote_addr
+    try:
+        return str(ipaddress.ip_address(candidate)) if candidate else None
+    except ValueError:
+        return request.remote_addr
 
 
 @bp.before_app_request
@@ -101,7 +112,7 @@ def register():
                     form.username.data,
                     form.password.data,
                     disabled_reason="Pending admin approval" if needs_approval else None,
-                    registration_ip=request.remote_addr,
+                    registration_ip=_signup_ip(),
                 )
             except UsernameTaken:
                 form.username.errors.append("That username is already taken.")

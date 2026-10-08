@@ -38,7 +38,9 @@
 
   <section class="card">
     <h2 class="card-title">How this scored</h2>
-    {% if submission.score_detail %}
+    {% if submission.score_detail and submission.score_detail.blocked %}
+    <div class="notice notice-warning"><strong>Waiting for Admin to Score</strong></div>
+    {% elif submission.score_detail %}
     <table class="table table-compact">
       <tbody>
       {% for c in submission.score_detail.components %}

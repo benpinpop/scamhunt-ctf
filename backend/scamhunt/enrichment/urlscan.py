@@ -29,8 +29,13 @@ class URLScanClient:
             raise ValueError("URLScan API key is required")
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self._owns_session = session is None
         self.session = session or _session()
         self.session.headers.update({"API-Key": api_key, "User-Agent": USER_AGENT})
+
+    def close(self) -> None:
+        if self._owns_session:
+            self.session.close()
 
     # -- plumbing ---------------------------------------------------------
     def _request(self, method: str, path: str, **kwargs):
@@ -142,4 +147,14 @@ def domain_age_days(data: dict | None) -> int | None:
         value = page.get(key)
         if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
             return int(value)
+    return None
+
+
+def verdict_score(data: dict | None) -> int | None:
+    """Return URLScan's verdict engine score when the payload contains one."""
+    score = (((data or {}).get("verdicts") or {}).get("engines") or {}).get("score")
+    if isinstance(score, bool):
+        return None
+    if isinstance(score, (int, float)) and 0 <= score <= 100:
+        return int(score)
     return None

@@ -12,8 +12,10 @@ from ..models import AuditLog, DomainIntel, ScoreEvent, Submission, SubmissionWa
 from ..services.enrichment import reset_enrichment
 from ..services.leaderboard import all_ctfs, ctf_for_view
 from ..services.scoring import (
+    approve_urlscan_score,
     invalidate_submission,
     reinstate_submission,
+    score_is_blocked,
     set_submission_total,
     set_wallet_status,
     submission_total,
@@ -146,10 +148,22 @@ def edit_score(submission_id: int):
         return done("That total is out of range.", category="error", fallback=fallback)
     if submission.status != Submission.STATUS_ACTIVE:
         return done("Reinstate the submission before editing its score.", category="error", fallback=fallback)
+    if score_is_blocked(submission):
+        return done("Approve the low URLScan score before editing this submission's score.", category="error", fallback=fallback)
     delta = set_submission_total(submission, new_total, actor=current_user._get_current_object(), reason=reason)
     db.session.commit()
     message = f"Submission #{submission_id} now totals {new_total} points." if delta else "Score unchanged."
     return done(message, fallback=fallback, extra=_row_payload(submission_id))
+
+
+@bp.route("/submissions/<int:submission_id>/review-urlscan", methods=["POST"])
+def review_urlscan(submission_id: int):
+    submission = _submission_or_404(submission_id)
+    fallback = url_for(".submission_detail", submission_id=submission_id)
+    approve_urlscan_score(submission, actor=current_user._get_current_object())
+    db.session.commit()
+    return done(f"URLScan score for submission #{submission_id} approved.", fallback=fallback,
+                extra=_row_payload(submission_id))
 
 
 @bp.route("/submissions/<int:submission_id>/reenrich", methods=["POST"])

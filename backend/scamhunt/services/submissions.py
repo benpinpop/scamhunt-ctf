@@ -10,6 +10,7 @@ from sqlalchemy.orm import aliased, joinedload, selectinload
 
 from ..extensions import db
 from ..models import CTF, DomainIntel, ScoreEvent, Submission, SubmissionWallet, User
+from .settings import get_setting
 from ..validation.submission import PreparedSubmission
 
 
@@ -193,6 +194,12 @@ def feed_rows(
         stmt = stmt.where(
             select(other.id).where(other.ctf_id == Submission.ctf_id, other.domain == Submission.domain,
                                    other.user_id != Submission.user_id).exists()
+        )
+    elif status == "needs_review":
+        stmt = stmt.where(
+            Submission.urlscan_score.is_not(None),
+            Submission.urlscan_score < get_setting("urlscan_score_review_threshold"),
+            Submission.urlscan_score_reviewed.is_(False),
         )
     if user_id is not None:
         stmt = stmt.where(Submission.user_id == user_id)

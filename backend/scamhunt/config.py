@@ -66,6 +66,10 @@ class Config:
     # If Redis is unreachable, keep limiting per-process instead of failing.
     RATELIMIT_IN_MEMORY_FALLBACK_ENABLED = True
     CELERY_BROKER_URL = env_str("CELERY_BROKER_URL") or REDIS_URL
+    # Recycle child processes to bound allocator fragmentation and leaks in
+    # long-lived task dependencies. Values use Celery's native units.
+    CELERY_MAX_TASKS_PER_CHILD = env_int("CELERY_MAX_TASKS_PER_CHILD", 500)
+    CELERY_MAX_MEMORY_PER_CHILD = env_int("CELERY_MAX_MEMORY_PER_CHILD", 262144)
 
     # --- Sessions & cookies ---------------------------------------------
     # Without "remember me" the session cookie dies with the browser; with it,
@@ -124,6 +128,7 @@ class Config:
     # Admin → Settings values (API key stored encrypted) override these.
     URLSCAN_API_KEY = env_str("URLSCAN_API_KEY")
     URLSCAN_SCAN_VISIBILITY = env_str("URLSCAN_SCAN_VISIBILITY", "unlisted")
+    URLSCAN_SCORE_REVIEW_THRESHOLD = env_int("URLSCAN_SCORE_REVIEW_THRESHOLD", 70)
     URLSCAN_BASE_URL = env_str("URLSCAN_BASE_URL", "https://urlscan.io")
     URLSCAN_HTTP_TIMEOUT_SECONDS = env_int("URLSCAN_HTTP_TIMEOUT_SECONDS", 20)
     # Give up waiting for a scan we submitted after this long.
@@ -165,6 +170,8 @@ def validate_config(config: dict) -> None:
         problems.append("REGISTRATION_MODE=invite_code requires REGISTRATION_CODE.")
     if config.get("URLSCAN_SCAN_VISIBILITY") not in {"public", "unlisted", "private"}:
         problems.append("URLSCAN_SCAN_VISIBILITY must be public, unlisted or private.")
+    if not 0 <= config.get("URLSCAN_SCORE_REVIEW_THRESHOLD", 70) <= 100:
+        problems.append("URLSCAN_SCORE_REVIEW_THRESHOLD must be between 0 and 100.")
     if config.get("PASSWORD_MIN_LENGTH", 0) < 8:
         problems.append("PASSWORD_MIN_LENGTH must be at least 8.")
     try:

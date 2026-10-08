@@ -16,6 +16,14 @@
     <p class="stat-value">{{ enrichment.get('pending', 0) + enrichment.get('running', 0) }}</p>
     {% if enrichment.get('failed') %}<a class="small" href="{{ url_for('admin.feed', status='failed') }}">{{ enrichment.failed }} failed →</a>{% endif %}
   </section>
+  <section class="card stat"><p class="stat-label">Awaiting Review</p><p class="stat-value">{{ awaiting_review }}</p>
+    {% if awaiting_review %}<a class="small" href="{{ url_for('admin.feed', status='needs_review') }}">Review →</a>{% endif %}</section>
+</div>
+
+<div class="grid grid-3">
+  <section class="card stat"><p class="stat-label">Total submissions</p><p class="stat-value">{{ submission_stats.submissions }}</p></section>
+  <section class="card stat"><p class="stat-label">Total unique domains</p><p class="stat-value">{{ submission_stats.domains }}</p></section>
+  <section class="card stat"><p class="stat-label">Total unique wallets</p><p class="stat-value">{{ submission_stats.wallets }}</p></section>
 </div>
 
 <div class="grid grid-2">

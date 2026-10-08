@@ -31,7 +31,7 @@ def gather(ctf: CTF, *, user_id: int | None = None) -> tuple[list[dict], list[di
     )
     if user_id is not None:
         stmt = stmt.where(Submission.user_id == user_id)
-    results = list(db.session.execute(stmt))
+    results = db.session.execute(stmt).yield_per(500)
 
     wallet_points = dict(db.session.execute(
         select(ScoreEvent.wallet_id, func.sum(ScoreEvent.delta))

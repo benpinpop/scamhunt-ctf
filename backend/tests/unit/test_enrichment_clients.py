@@ -26,6 +26,10 @@ class FakeSession:
         self.responses = list(responses)
         self.calls = []
         self.headers = {}
+        self.closed = False
+
+    def close(self):
+        self.closed = True
 
     def request(self, method, url, **kwargs):
         self.calls.append((method, url, kwargs))
@@ -81,6 +85,14 @@ def test_result_helpers():
     assert us.domain_age_days({}) is None
 
 
+def test_verdict_score():
+    assert us.verdict_score({"verdicts": {"engines": {"score": 69}}}) == 69
+    assert us.verdict_score({"verdicts": {"engines": {"score": 69.9}}}) == 69
+    assert us.verdict_score({"verdicts": {"engines": {"score": 101}}}) is None
+    assert us.verdict_score({"verdicts": {"engines": {"score": "69"}}}) is None
+    assert us.verdict_score({}) is None
+
+
 def test_get_result_pending_returns_none():
     c, _ = client([FakeResponse(404, {"message": "not found"})])
     assert c.get_result("abc") is None
@@ -119,6 +131,17 @@ def test_error_classification(response, error):
 def test_client_requires_key():
     with pytest.raises(ValueError):
         us.URLScanClient("", session=FakeSession([]))
+
+
+def test_client_closes_only_sessions_it_created(monkeypatch):
+    created = FakeSession([])
+    monkeypatch.setattr(us, "_session", lambda: created)
+    us.URLScanClient("key-123").close()
+    assert created.closed
+
+    injected = FakeSession([])
+    us.URLScanClient("key-123", session=injected).close()
+    assert not injected.closed
 
 
 def test_rdap_registration_date():

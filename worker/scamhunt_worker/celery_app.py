@@ -26,6 +26,8 @@ def make_celery(flask_app) -> Celery:
     celery.conf.update(
         broker_url=flask_app.config["CELERY_BROKER_URL"],
         task_ignore_result=True,
+        worker_max_tasks_per_child=flask_app.config["CELERY_MAX_TASKS_PER_CHILD"],
+        worker_max_memory_per_child=flask_app.config["CELERY_MAX_MEMORY_PER_CHILD"],
         # Acknowledge only after the task finishes, and requeue if a worker
         # dies mid-task, so work is not silently dropped.
         task_acks_late=True,

@@ -16,7 +16,7 @@
   {% if ctf %}<input type="hidden" name="ctf" value="{{ ctf.id }}">{% endif %}
   <input class="input input-sm" type="search" name="q" value="{{ filters.search or '' }}" placeholder="Domain, user or wallet" aria-label="Search">
   <select class="input input-sm" name="status" aria-label="Filter" data-autosubmit>
-    {% for value, label in [('', 'All'), ('active', 'Active'), ('invalidated', 'Invalidated'), ('duplicates', 'Duplicate across users'),
+    {% for value, label in [('', 'All'), ('active', 'Active'), ('invalidated', 'Invalidated'), ('duplicates', 'Duplicate across users'), ('needs_review', 'Needs Review'),
                             ('pending', 'Enrichment pending'), ('failed', 'Enrichment failed'), ('complete', 'Enriched')] %}
     <option value="{{ value }}" {% if (filters.status or '') == value %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
