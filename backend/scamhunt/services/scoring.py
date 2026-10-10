@@ -55,7 +55,7 @@ def score_is_blocked(submission: Submission) -> bool:
     return (
         submission.urlscan_score is not None
         and submission.urlscan_score < threshold
-        and not submission.urlscan_score_reviewed
+        and (not submission.urlscan_score_reviewed or not submission.urlscan_score_approved)
     )
 
 
@@ -65,6 +65,7 @@ def approve_urlscan_score(submission: Submission, *, actor: User, reason: str | 
         return
     before = submission_total(submission.id)
     submission.urlscan_score_reviewed = True
+    submission.urlscan_score_approved = True
     apply_score(submission, cause="rescored", actor=actor, note=reason)
     db.session.flush()
     record_audit(
@@ -73,6 +74,15 @@ def approve_urlscan_score(submission: Submission, *, actor: User, reason: str | 
         old_value={"urlscan_score": submission.urlscan_score, "points": before},
         new_value={"urlscan_score_reviewed": True, "points": submission_total(submission.id)}, reason=reason,
     )
+
+
+def deny_urlscan_score(submission: Submission, *, actor: User) -> None:
+    """Deny a low URLscan score by invalidating the submission."""
+    if not score_is_blocked(submission):
+        return
+    submission.urlscan_score_reviewed = True
+    submission.urlscan_score_approved = False
+    invalidate_submission(submission, actor=actor, reason="This site is not a cryptoscam.")
 
 
 def component_points(submission_id: int) -> dict[tuple[str, int | None], int]:

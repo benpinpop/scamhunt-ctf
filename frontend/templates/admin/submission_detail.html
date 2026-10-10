@@ -3,6 +3,7 @@
 {% block title %}#{{ submission.id }} {{ submission.domain }} · Admin{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/admin.js') }}?v={{ app_version }}" defer></script>{% endblock %}
 {% block content %}
+{% set review_pending = submission.urlscan_score is not none and submission.urlscan_score < urlscan_score_review_threshold and not submission.urlscan_score_reviewed %}
 <div class="page-head">
   <div>
     <p class="eyebrow">Submission #{{ submission.id }} · {{ submission.ctf.name }}</p>
@@ -53,12 +54,11 @@
       {% if intel.platform_scan_uuid %}<div><dt>Scan we submitted</dt><dd class="mono small">{{ intel.platform_scan_uuid }} ({{ intel.platform_scan_visibility }})</dd></div>{% endif %}
       {% endif %}
       <div><dt>URLScan engine score</dt><dd>{% if submission.urlscan_score is not none %}{{ submission.urlscan_score }} / 100 (range: -100 to 100){% else %}unknown{% endif %}
-        {% if submission.urlscan_score is not none and submission.urlscan_score < urlscan_score_review_threshold and not submission.urlscan_score_reviewed %}<span class="badge badge-warn">review needed</span>{% elif submission.urlscan_score_reviewed %}<span class="badge badge-ok">reviewed</span>{% endif %}</dd></div>
+        {% if review_pending %}<span class="badge badge-warn">review needed</span>{% elif submission.urlscan_score_reviewed and submission.urlscan_score_approved %}<span class="badge badge-ok">approved</span>{% elif submission.urlscan_score_reviewed %}<span class="badge badge-bad">denied</span>{% endif %}</dd></div>
     </dl>
     <form method="post" action="{{ url_for('admin.reenrich', submission_id=submission.id) }}" class="inline-actions">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label class="check small"><input type="checkbox" name="refresh_urlscan" value="1"> <span>also refresh cached URLScan / domain-age data</span></label>
-      <button class="btn btn-ghost btn-sm">Re-run enrichment</button>
+      <button class="btn btn-ghost btn-sm">Re-run DNS and URLScan</button>
     </form>
   </section>
 </div>
@@ -113,15 +113,20 @@
 <div class="grid grid-2">
   <section class="card">
     <h2 class="card-title">Moderate</h2>
-    {% if submission.urlscan_score is not none and submission.urlscan_score < urlscan_score_review_threshold and not submission.urlscan_score_reviewed %}
-    <form method="post" action="{{ url_for('admin.review_urlscan', submission_id=submission.id) }}" class="stack">
+    {% if review_pending %}
+    <form method="post" action="{{ url_for('admin.review_urlscan', submission_id=submission.id, decision='approve') }}" class="stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <p class="hint">Approve URLScan score {{ submission.urlscan_score }} to release the submission's points.</p>
+      <p class="hint">Approve to release the submission's points.</p>
       <button class="btn btn-primary btn-sm">Approve score</button>
+    </form>
+    <form method="post" action="{{ url_for('admin.review_urlscan', submission_id=submission.id, decision='deny') }}" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <p class="hint">Deny the score and keep this submission at zero points.</p>
+      <button class="btn btn-danger btn-sm">Deny score</button>
     </form>
     <hr class="sep">
     {% endif %}
-    {% if submission.status == 'active' %}
+    {% if submission.status == 'active' and not review_pending %}
     <form method="post" action="{{ url_for('admin.invalidate', submission_id=submission.id) }}" class="stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ request.path }}">
@@ -129,7 +134,7 @@
       <input class="input" id="inv-reason" name="reason" required placeholder="Reason (shown to the user)">
       <button class="btn btn-danger btn-sm">Invalidate</button>
     </form>
-    {% else %}
+    {% elif submission.status == 'invalidated' and not review_pending %}
     <form method="post" action="{{ url_for('admin.reinstate', submission_id=submission.id) }}" class="stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="{{ request.path }}">

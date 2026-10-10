@@ -13,6 +13,7 @@ from ..services.enrichment import reset_enrichment
 from ..services.leaderboard import all_ctfs, ctf_for_view
 from ..services.scoring import (
     approve_urlscan_score,
+    deny_urlscan_score,
     invalidate_submission,
     reinstate_submission,
     score_is_blocked,
@@ -156,28 +157,36 @@ def edit_score(submission_id: int):
     return done(message, fallback=fallback, extra=_row_payload(submission_id))
 
 
-@bp.route("/submissions/<int:submission_id>/review-urlscan", methods=["POST"])
-def review_urlscan(submission_id: int):
+@bp.route("/submissions/<int:submission_id>/review-urlscan/<decision>", methods=["POST"])
+def review_urlscan(submission_id: int, decision: str):
     submission = _submission_or_404(submission_id)
     fallback = url_for(".submission_detail", submission_id=submission_id)
-    approve_urlscan_score(submission, actor=current_user._get_current_object())
+    actor = current_user._get_current_object()
+    if decision == "approve":
+        approve_urlscan_score(submission, actor=actor)
+        message = f"URLScan score for submission #{submission_id} approved."
+    elif decision == "deny":
+        deny_urlscan_score(submission, actor=actor)
+        message = f"Submission #{submission_id} denied and invalidated."
+    else:
+        abort(404)
     db.session.commit()
-    return done(f"URLScan score for submission #{submission_id} approved.", fallback=fallback,
+    return done(message, fallback=fallback,
                 extra=_row_payload(submission_id))
 
 
 @bp.route("/submissions/<int:submission_id>/reenrich", methods=["POST"])
 def reenrich(submission_id: int):
     submission = _submission_or_404(submission_id)
-    refresh = request.form.get("refresh_urlscan") == "1"
-    reset_enrichment(submission, refresh_urlscan=refresh)
+    reset_enrichment(submission)
     from ..audit import record_audit
 
     record_audit("submission.reenrich", target_type="submission", target_id=submission.id,
-                 target_label=submission.domain, ctf_id=submission.ctf_id, new_value={"refresh_urlscan": refresh})
+                 target_label=submission.domain, ctf_id=submission.ctf_id,
+                 new_value={"refresh_dns": True, "refresh_urlscan": True})
     db.session.commit()
     enqueue_enrichment(submission.id)
-    return done("Enrichment queued" + (" with fresh URLScan data." if refresh else "."),
+    return done("Enrichment queued with fresh DNS and URLScan data.",
                 fallback=url_for(".submission_detail", submission_id=submission_id), extra=_row_payload(submission_id))
 
 

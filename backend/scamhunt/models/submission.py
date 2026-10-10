@@ -170,6 +170,7 @@ class Submission(db.Model):
     urlscan_uuid: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
     urlscan_score: Mapped[Optional[int]] = mapped_column(SmallInteger)
     urlscan_score_reviewed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    urlscan_score_approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     domain_age_days: Mapped[Optional[int]] = mapped_column(Integer)
     score_detail: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB)
     scored_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))

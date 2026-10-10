@@ -292,6 +292,7 @@ def snapshot(submission: Submission, intel: DomainIntel) -> None:
     submission.urlscan_uuid = intel.urlscan_uuid
     submission.urlscan_score = us.verdict_score(intel.urlscan_result_json)
     submission.urlscan_score_reviewed = False
+    submission.urlscan_score_approved = False
     if intel.domain_created_at is not None:
         submission.domain_age_days = max(0, (submission.created_at - intel.domain_created_at).days)
     else:
@@ -307,26 +308,42 @@ def revalidate_wallets(submission: Submission) -> None:
 
 # ------------------------------------------------------------- admin tools
 
-def reset_enrichment(submission: Submission, *, refresh_urlscan: bool = False) -> None:
+def reset_enrichment(submission: Submission) -> None:
     """Queue the submission for a fresh enrichment run (admin "re-run")."""
     submission.enrichment_status = "pending"
     submission.enrichment_attempts = 0
     submission.enrichment_last_error = None
     submission.enrichment_next_attempt_at = utcnow()
-    if refresh_urlscan:
-        intel = db.session.get(DomainIntel, submission.domain)
-        if intel is not None:
-            intel.urlscan_status = "pending"
-            intel.urlscan_search_json = None
-            intel.urlscan_result_json = None
-            intel.urlscan_uuid = None
-            intel.urlscan_scan_time = None
-            intel.urlscan_screenshot_url = None
-            intel.whois_json = None
-            intel.domain_created_at = None
-            intel.domain_age_source = None
-            intel.last_error = None
-            # platform_scan_* is kept so our own scan still doesn't count as "found".
+    submission.dns_is_live = None
+    submission.dns_checked_at = None
+    submission.dns_result = None
+    submission.found_on_urlscan = None
+    submission.urlscan_uuid = None
+    submission.urlscan_score = None
+    submission.urlscan_score_reviewed = False
+    submission.urlscan_score_approved = False
+    submission.domain_age_days = None
+    submission.score_detail = None
+    submission.scored_at = None
+
+    intel = db.session.get(DomainIntel, submission.domain)
+    if intel is not None:
+        intel.dns_is_live = None
+        intel.dns_checked_at = None
+        intel.dns_result = None
+        intel.urlscan_status = "pending"
+        intel.found_on_urlscan = None
+        intel.urlscan_search_json = None
+        intel.urlscan_result_json = None
+        intel.urlscan_checked_at = None
+        intel.urlscan_uuid = None
+        intel.urlscan_scan_time = None
+        intel.urlscan_screenshot_url = None
+        intel.whois_json = None
+        intel.domain_created_at = None
+        intel.domain_age_source = None
+        intel.last_error = None
+        # platform_scan_* is kept so our own scan still doesn't count as "found".
 
 
 def due_submission_ids(limit: int = 200) -> list[int]:

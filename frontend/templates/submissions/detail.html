@@ -39,7 +39,11 @@
   <section class="card">
     <h2 class="card-title">How this scored</h2>
     {% if submission.score_detail and submission.score_detail.blocked %}
-    <div class="notice notice-warning"><strong>Waiting for Admin to Score</strong></div>
+      {% if submission.status != 'invalidated' %}
+      <div class="notice notice-warning"><strong>Waiting for Admin to Score</strong></div>
+      {% else %}
+      <p class="muted">Not scored.</p>
+      {% endif %}
     {% elif submission.score_detail %}
     <table class="table table-compact">
       <tbody>
