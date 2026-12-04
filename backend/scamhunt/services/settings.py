@@ -29,6 +29,7 @@ class SettingDef:
     help: str = ""
     choices: tuple[str, ...] = ()
     secret: bool = False
+    optional: bool = False  # int only: blank means "off" (stored as "", so the env value can't re-enable it)
 
 
 SETTINGS: dict[str, SettingDef] = {d.key: d for d in (
@@ -48,6 +49,11 @@ SETTINGS: dict[str, SettingDef] = {d.key: d for d in (
                "Look up the registration date via RDAP when URLScan doesn't report a domain age."),
     SettingDef("urlscan_score_review_threshold", "URLSCAN_SCORE_REVIEW_THRESHOLD", "URLScan review threshold", "int",
                "Submissions with an engine score below this value stay unscored until an admin approves them. Default: 70."),
+    SettingDef("urlscan_auto_deny_threshold", "URLSCAN_AUTO_DENY_THRESHOLD", "URLScan auto-deny threshold", "int",
+               "Submissions with an engine score at or below this value (e.g. -70 covers -100 to -70) are invalidated "
+               "automatically as \"Not a cryptoscam\" and never reach the review queue. Must be below the review "
+               "threshold. Blank = off (default). Saving also applies it to submissions already waiting for review.",
+               optional=True),
 )}
 
 
@@ -57,6 +63,8 @@ def _coerce(definition: SettingDef, value: Any) -> Any:
             return value
         return str(value).strip().lower() in {"1", "true", "yes", "on"}
     if definition.kind == "int":
+        if definition.optional and (value is None or str(value).strip() == ""):
+            return None
         try:
             value = int(value)
         except (TypeError, ValueError) as exc:
@@ -114,6 +122,8 @@ def set_setting(key: str, value: Any, *, actor: User | None, reason: str | None 
     new_value = _coerce(definition, value)
     old_effective = get_setting(key)
     stored = encrypt_secret(current_app.config["SECRET_KEY"], new_value) if definition.secret else new_value
+    if stored is None:
+        stored = ""  # value is NOT NULL; "" reads back as an explicit "off"
     row = _row(key)
     if row is None:
         db.session.add(AppSetting(key=key, value=stored, is_secret=definition.secret,
@@ -143,6 +153,10 @@ def validate_combination() -> None:
     """Cross-setting rules, checked after saving (caller rolls back on error)."""
     if get_setting("registration_mode") == "invite_code" and not get_setting("registration_code"):
         raise SettingError("Invite-code registration needs an invite code.")
+    auto_deny, review = get_setting("urlscan_auto_deny_threshold"), get_setting("urlscan_score_review_threshold")
+    if auto_deny is not None and review is not None and auto_deny >= review:
+        raise SettingError(f"The URLScan auto-deny threshold ({auto_deny}) must be below the review threshold "
+                           f"({review}). Lower it, or leave it blank to turn auto-deny off.")
 
 
 def invite_code_matches(submitted: str | None) -> bool:

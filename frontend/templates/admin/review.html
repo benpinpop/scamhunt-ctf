@@ -13,12 +13,20 @@
 </div>
 {% include "admin/_nav.html" %}
 
-<p class="hint review-keys"><kbd>A</kbd>/<kbd>→</kbd> valid · <kbd>D</kbd>/<kbd>←</kbd> invalid · <kbd>Z</kbd> undo last decision</p>
+<p class="hint review-keys"><kbd>1</kbd>–<kbd>4</kbd> select pane · <kbd>A</kbd>/<kbd>→</kbd> valid ·
+  <kbd>D</kbd>/<kbd>←</kbd> invalid · <kbd>Z</kbd> undo last decision</p>
 
-<div class="review-stack" data-review-queue
+{# Four fixed slots: deciding a pane refills that slot from the buffer, so the others stay put. #}
+<div class="review-board" data-review-queue {% if not items %}hidden{% endif %}
      data-src="{{ url_for('admin.review_queue_updates', ctf=ctf.id) if ctf else '' }}"
      data-after="{{ items[-1].id if items else 0 }}">
-  {% for s in items %}{% include "admin/_review_card.html" %}{% endfor %}
+  {% for i in range(review_slots) %}
+  <div class="review-slot" data-review-slot>
+    <span class="review-slot-key" aria-hidden="true">{{ i + 1 }}</span>
+    {% for s in items[i:i + 1] %}{% include "admin/_review_card.html" %}{% endfor %}
+  </div>
+  {% endfor %}
+  <div data-review-buffer hidden></div>
 </div>
 
 <section class="card review-empty" data-review-empty {% if items %}hidden{% endif %}>

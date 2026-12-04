@@ -195,7 +195,8 @@ def review_urlscan(submission_id: int, decision: str):
 
 # ------------------------------------------------------------ review queue
 
-REVIEW_BATCH = 10
+REVIEW_BATCH = 10  # cards per background fetch
+REVIEW_SLOTS = 4  # panes on the review page
 
 
 def _card_context() -> dict:
@@ -210,8 +211,8 @@ def _review_card(submission: Submission) -> str:
 @bp.route("/review")
 def review():
     ctf = ctf_for_view(request.args.get("ctf", type=int))
-    items = review_queue(ctf.id, limit=REVIEW_BATCH) if ctf else []
-    return render_template("admin/review.html", ctf=ctf, ctfs=all_ctfs(), items=items,
+    items = review_queue(ctf.id, limit=REVIEW_SLOTS) if ctf else []
+    return render_template("admin/review.html", ctf=ctf, ctfs=all_ctfs(), items=items, review_slots=REVIEW_SLOTS,
                            remaining=review_count(ctf.id) if ctf else 0, **_card_context())
 
 

@@ -5,6 +5,8 @@ from flask import render_template, request, url_for
 from flask_login import current_user
 
 from ..extensions import db
+from ..services.ctfs import get_active_ctf
+from ..services.scoring import auto_deny_held
 from ..services.settings import (
     SETTINGS,
     SettingError,
@@ -45,15 +47,20 @@ def settings_update():
     except SettingError as exc:
         db.session.rollback()
         return done(str(exc), category="error", fallback=fallback)
+    active = get_active_ctf()
+    denied = auto_deny_held(active.id) if active else 0
     db.session.commit()
-    return done("Settings saved.", fallback=fallback)
+    message = "Settings saved."
+    if denied:
+        message += f" Auto-deny invalidated {denied} submission(s) that were waiting for review."
+    return done(message, fallback=fallback)
 
 
 def _save_if_changed(key: str, value, actor) -> None:
     current = get_setting(key)
     if SETTINGS[key].kind != "bool":
         value = str(value).strip()
-        if current is not None and str(current) == value and not SETTINGS[key].secret:
+        if ("" if current is None else str(current)) == value and not SETTINGS[key].secret:
             return
     elif bool(current) == bool(value):
         return

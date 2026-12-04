@@ -156,3 +156,99 @@ def test_review_queue_requires_admin(client, app, hunter, open_ctf):
     assert client.get("/admin/review").status_code == 403
     sid = _enriched(client, app, "held.example", score=10)
     assert client.post(f"/admin/submissions/{sid}/review-urlscan/approve", headers=FETCH).status_code == 403
+
+
+def test_review_page_renders_four_panes_and_buffers_the_rest(client, app, hunter, admin_client, open_ctf):
+    ids = [_enriched(client, app, f"held{i}.example", score=10) for i in range(6)]
+    page = admin_client.get("/admin/review").data.decode()
+    assert page.count("data-review-slot") == 4 and page.count("data-review-card ") == 4
+    assert "held3.example" in page and "held4.example" not in page
+    assert f'data-after="{ids[3]}"' in page
+    assert _queue_ids(admin_client, after=ids[3]) == (ids[4:], 6)
+
+
+# --------------------------------------------------------------- auto-deny
+
+def _set(admin_client, key, value):
+    return admin_client.post("/admin/settings", data={key: value}, headers=FETCH)
+
+
+def _get_setting(app, key):
+    from scamhunt.services.settings import get_setting
+
+    with app.app_context():
+        return get_setting(key)
+
+
+def test_auto_deny_is_off_by_default(client, app, hunter, admin_client, open_ctf):
+    assert _get_setting(app, "urlscan_auto_deny_threshold") is None
+    sid = _enriched(client, app, "awful.example", score=-100)
+    assert _submission(app, sid).status == "active"
+    assert _queue_ids(admin_client) == ([sid], 1)
+
+
+def test_auto_deny_at_the_boundary(client, app, hunter, admin_client, open_ctf):
+    from scamhunt.extensions import db
+    from scamhunt.models import AuditLog
+
+    assert _set(admin_client, "urlscan_auto_deny_threshold", "-70").get_json()["ok"]
+    denied = _enriched(client, app, "denied.example", score=-70)
+    held = _enriched(client, app, "held.example", score=-69)
+
+    sub = _submission(app, denied)
+    assert sub.status == "invalidated" and sub.invalidation_reason == "Not a cryptoscam"
+    assert sub.urlscan_score_reviewed and not sub.urlscan_score_approved and sub.invalidated_by_id is None
+    with app.app_context():
+        review = db.session.scalar(select(AuditLog).where(
+            AuditLog.target_id == denied, AuditLog.action == "submission.urlscan_score_review"))
+        assert review.actor_username == "auto-deny" and review.actor_id is None
+        assert review.new_value["auto"] is True and review.reason == "Not a cryptoscam"
+    assert "submission.invalidate" in _audit_actions(app, denied)
+
+    assert _submission(app, held).status == "active" and not _submission(app, held).urlscan_score_reviewed
+    assert _queue_ids(admin_client) == ([held], 1)
+    assert total_for(app, hunter, open_ctf) == 0
+
+
+def test_enabling_auto_deny_clears_already_held_items(client, app, hunter, admin_client, open_ctf):
+    low = _enriched(client, app, "low.example", score=-90)
+    kept = _enriched(client, app, "kept.example", score=0)
+    resp = _set(admin_client, "urlscan_auto_deny_threshold", "-50")
+    assert "invalidated 1 submission" in resp.get_json()["message"]
+    assert _submission(app, low).status == "invalidated"
+    assert _queue_ids(admin_client) == ([kept], 1)
+
+
+def test_held_filter_hides_items_auto_deny_covers(client, app, hunter, admin_client, open_ctf):
+    sid = _enriched(client, app, "low.example", score=-90)
+    app.config["URLSCAN_AUTO_DENY_THRESHOLD"] = -50  # set in the env after the item was held
+    try:
+        assert _queue_ids(admin_client) == ([], 0)
+    finally:
+        app.config["URLSCAN_AUTO_DENY_THRESHOLD"] = None
+    assert _queue_ids(admin_client) == ([sid], 1)
+
+
+def test_auto_deny_must_be_below_the_review_threshold(admin_client, app):
+    resp = _set(admin_client, "urlscan_auto_deny_threshold", "70")  # review threshold defaults to 70
+    assert resp.status_code == 400 and "must be below the review threshold" in resp.get_json()["message"]
+    assert _get_setting(app, "urlscan_auto_deny_threshold") is None
+    resp = admin_client.post("/admin/settings", headers=FETCH, data={
+        "urlscan_auto_deny_threshold": "-20", "urlscan_score_review_threshold": "-30"})
+    assert resp.status_code == 400
+    assert _get_setting(app, "urlscan_score_review_threshold") == 70  # rolled back together
+    assert _set(admin_client, "urlscan_auto_deny_threshold", "101").status_code == 400
+
+
+def test_clearing_auto_deny_wins_over_the_environment(admin_client, app):
+    app.config["URLSCAN_AUTO_DENY_THRESHOLD"] = -50
+    try:
+        assert _get_setting(app, "urlscan_auto_deny_threshold") == -50
+        assert _set(admin_client, "urlscan_auto_deny_threshold", "").get_json()["ok"]
+        assert _get_setting(app, "urlscan_auto_deny_threshold") is None
+        page = admin_client.get("/admin/settings").data.decode()
+        assert 'name="urlscan_auto_deny_threshold"' in page and "None" not in page
+        # Saving the form again with the field still blank changes nothing and doesn't error.
+        assert _set(admin_client, "urlscan_auto_deny_threshold", "").get_json()["ok"]
+    finally:
+        app.config["URLSCAN_AUTO_DENY_THRESHOLD"] = None

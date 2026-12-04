@@ -19,7 +19,7 @@
 
 {% if submission.status == 'invalidated' %}
 <div class="notice notice-error"><strong>Invalidated</strong> {{ submission.invalidated_at|localdt }}
-  by {{ submission.invalidated_by.username if submission.invalidated_by else 'a deleted admin' }}: {{ submission.invalidation_reason }}</div>
+  by {{ submission.invalidated_by.username if submission.invalidated_by else 'auto-deny or a deleted admin' }}: {{ submission.invalidation_reason }}</div>
 {% endif %}
 {% if submission.enrichment_last_error %}
 <div class="notice notice-warning"><strong>Last enrichment error</strong> (attempt {{ submission.enrichment_attempts }}):

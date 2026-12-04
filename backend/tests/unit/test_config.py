@@ -115,6 +115,8 @@ def test_env_file_with_real_secret_is_valid(load_config):
         ({"DEFAULT_NEW_DOMAIN_TIERS": "7-20"}, "DEFAULT_NEW_DOMAIN_TIERS"),
         ({"DEFAULT_NEW_DOMAIN_TIERS": "7:20,7:10"}, "DEFAULT_NEW_DOMAIN_TIERS"),
         ({"DATABASE_URL": ""}, "DATABASE_URL"),
+        ({"URLSCAN_AUTO_DENY_THRESHOLD": "-101"}, "URLSCAN_AUTO_DENY_THRESHOLD"),
+        ({"URLSCAN_AUTO_DENY_THRESHOLD": "70", "URLSCAN_SCORE_REVIEW_THRESHOLD": "70"}, "must be below"),
     ],
 )
 def test_invalid_settings_fail_fast(load_config, overrides, message):
@@ -140,6 +142,7 @@ def test_code_defaults_are_workshop_friendly(load_config):
     assert cfg["REGISTRATION_MODE"] == "invite_code"
     assert cfg["REGISTRATION_CODE"] == "scamhunt-workshop"
     assert cfg["CTF_NAME"] == "ScamBusters CTF"
+    assert cfg["URLSCAN_AUTO_DENY_THRESHOLD"] is None  # auto-deny is off unless configured
 
 
 def test_ctf_name_can_be_overridden(load_config):

@@ -30,7 +30,7 @@ from ..enrichment.dns import DnsResult, check_liveness
 from ..extensions import db
 from ..models import DomainIntel, Submission
 from ..validation.wallets import validate_wallet
-from .scoring import apply_score
+from .scoring import apply_score, auto_deny_if_low
 from .settings import get_setting
 
 log = logging.getLogger(__name__)
@@ -140,6 +140,7 @@ def run_enrichment(submission_id: int, deps: EnrichmentDeps | None = None) -> En
         ensure_domain_age(intel, deps, now)
         snapshot(submission, intel)
         revalidate_wallets(submission)
+        auto_deny_if_low(submission)  # very low scores never reach the review queue
 
         first_scoring = submission.scored_at is None
         submission.enrichment_status = "complete"

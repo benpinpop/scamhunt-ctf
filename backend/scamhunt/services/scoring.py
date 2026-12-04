@@ -21,6 +21,7 @@ from .settings import get_setting
 ADJUSTMENT = "adjustment"
 DEFAULT_DENY_REASON = "Not a cryptoscam"
 UNDO_NOTE = "URLScan review undone"
+AUTO_DENY = "auto-deny"  # audit actor label when no admin is involved (the enrichment worker)
 _COMPONENT_ORDER = {"website": 0, "bonus_not_on_urlscan": 1, "bonus_new_domain": 2, "wallet": 3}
 
 
@@ -78,8 +79,8 @@ def approve_urlscan_score(submission: Submission, *, actor: User, reason: str | 
     )
 
 
-def deny_urlscan_score(submission: Submission, *, actor: User, reason: str | None = None) -> None:
-    """Deny a low URLscan score by invalidating the submission."""
+def deny_urlscan_score(submission: Submission, *, actor: User | None, reason: str | None = None) -> None:
+    """Deny a low URLscan score by invalidating the submission. actor=None means auto-deny."""
     if not score_is_blocked(submission):
         return
     reason = reason or DEFAULT_DENY_REASON
@@ -89,11 +90,36 @@ def deny_urlscan_score(submission: Submission, *, actor: User, reason: str | Non
     invalidate_submission(submission, actor=actor, reason=reason)
     # "invalidated" tells undo whether this denial (rather than an earlier admin action) invalidated it.
     record_audit(
-        "submission.urlscan_score_review", actor=actor, target_type="submission", target_id=submission.id,
-        target_label=submission.domain, ctf_id=submission.ctf_id,
+        "submission.urlscan_score_review", actor=actor, actor_label=AUTO_DENY, target_type="submission",
+        target_id=submission.id, target_label=submission.domain, ctf_id=submission.ctf_id,
         old_value={"urlscan_score": submission.urlscan_score},
-        new_value={"urlscan_score_reviewed": True, "approved": False, "invalidated": was_active}, reason=reason,
+        new_value={"urlscan_score_reviewed": True, "approved": False, "invalidated": was_active,
+                   "auto": actor is None},
+        reason=reason,
     )
+
+
+def auto_deny_if_low(submission: Submission) -> bool:
+    """Deny a held score at or below the auto-deny threshold, if one is set. Audited as "auto-deny"."""
+    limit = get_setting("urlscan_auto_deny_threshold")
+    score = submission.urlscan_score
+    if limit is None or score is None or score > limit or submission.urlscan_score_reviewed:
+        return False
+    deny_urlscan_score(submission, actor=None)  # no-op unless the score is actually held
+    return submission.urlscan_score_reviewed
+
+
+def auto_deny_held(ctf_id: int) -> int:
+    """Apply auto-deny to submissions already waiting for review (after the threshold is set or raised)."""
+    limit = get_setting("urlscan_auto_deny_threshold")
+    if limit is None:
+        return 0
+    waiting = db.session.scalars(
+        select(Submission).where(Submission.ctf_id == ctf_id, Submission.urlscan_score <= limit,
+                                 Submission.urlscan_score_reviewed.is_(False))
+        .options(selectinload(Submission.wallets)).order_by(Submission.id)
+    ).all()
+    return sum(auto_deny_if_low(s) for s in waiting)
 
 
 def undo_urlscan_review(submission: Submission, *, actor: User) -> bool:
@@ -202,13 +228,13 @@ def apply_score(
 
 # ------------------------------------------------------------- admin actions
 
-def invalidate_submission(submission: Submission, *, actor: User, reason: str) -> None:
+def invalidate_submission(submission: Submission, *, actor: User | None, reason: str) -> None:
     if submission.status == Submission.STATUS_INVALIDATED:
         return
     before = submission_total(submission.id)
     submission.status = Submission.STATUS_INVALIDATED
     submission.invalidated_at = utcnow()
-    submission.invalidated_by_id = actor.id
+    submission.invalidated_by_id = actor.id if actor else None
     submission.invalidation_reason = reason
     apply_score(submission, cause="invalidated", actor=actor, note=reason)
     # An invalid submission is worth nothing, so manual score edits on it are
@@ -217,10 +243,11 @@ def invalidate_submission(submission: Submission, *, actor: User, reason: str) -
     if manual:
         db.session.add(ScoreEvent(
             ctf_id=submission.ctf_id, user_id=submission.user_id, submission_id=submission.id,
-            component=ADJUSTMENT, cause="invalidated", delta=-manual, note=reason, created_by_id=actor.id,
+            component=ADJUSTMENT, cause="invalidated", delta=-manual, note=reason,
+            created_by_id=actor.id if actor else None,
         ))
     db.session.flush()
-    record_audit("submission.invalidate", actor=actor, target_type="submission", target_id=submission.id,
+    record_audit("submission.invalidate", actor=actor, actor_label=AUTO_DENY, target_type="submission", target_id=submission.id,
                  target_label=submission.domain, ctf_id=submission.ctf_id,
                  old_value={"status": "active", "points": before},
                  new_value={"status": "invalidated", "points": submission_total(submission.id)}, reason=reason)

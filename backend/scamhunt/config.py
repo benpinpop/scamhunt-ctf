@@ -35,6 +35,12 @@ def env_bool(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def env_opt_int(name: str) -> int | None:
+    """An optional integer: unset or blank means None (the feature is off)."""
+    raw = os.environ.get(name)
+    return None if raw is None or raw.strip() == "" else env_int(name, 0)
+
+
 def env_int(name: str, default: int) -> int:
     raw = os.environ.get(name)
     if raw is None or raw.strip() == "":
@@ -129,6 +135,8 @@ class Config:
     URLSCAN_API_KEY = env_str("URLSCAN_API_KEY")
     URLSCAN_SCAN_VISIBILITY = env_str("URLSCAN_SCAN_VISIBILITY", "unlisted")
     URLSCAN_SCORE_REVIEW_THRESHOLD = env_int("URLSCAN_SCORE_REVIEW_THRESHOLD", 70)
+    # Scores at or below this are invalidated automatically ("Not a cryptoscam"). Blank = off.
+    URLSCAN_AUTO_DENY_THRESHOLD = env_opt_int("URLSCAN_AUTO_DENY_THRESHOLD")
     URLSCAN_BASE_URL = env_str("URLSCAN_BASE_URL", "https://urlscan.io")
     URLSCAN_HTTP_TIMEOUT_SECONDS = env_int("URLSCAN_HTTP_TIMEOUT_SECONDS", 20)
     # Give up waiting for a scan we submitted after this long.
@@ -172,6 +180,11 @@ def validate_config(config: dict) -> None:
         problems.append("URLSCAN_SCAN_VISIBILITY must be public, unlisted or private.")
     if not -100 <= config.get("URLSCAN_SCORE_REVIEW_THRESHOLD", 70) <= 100:
         problems.append("URLSCAN_SCORE_REVIEW_THRESHOLD must be between -100 and 100.")
+    auto_deny = config.get("URLSCAN_AUTO_DENY_THRESHOLD")
+    if auto_deny is not None and not -100 <= auto_deny <= 100:
+        problems.append("URLSCAN_AUTO_DENY_THRESHOLD must be between -100 and 100, or blank to disable it.")
+    elif auto_deny is not None and auto_deny >= config.get("URLSCAN_SCORE_REVIEW_THRESHOLD", 70):
+        problems.append("URLSCAN_AUTO_DENY_THRESHOLD must be below URLSCAN_SCORE_REVIEW_THRESHOLD.")
     if config.get("PASSWORD_MIN_LENGTH", 0) < 8:
         problems.append("PASSWORD_MIN_LENGTH must be at least 8.")
     try:

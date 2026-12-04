@@ -98,12 +98,15 @@ def create_submission(user: User, ctf: CTF, prepared: PreparedSubmission, ip: st
 # ---------------------------------------------------------------- queries
 
 def held_for_review() -> tuple:
-    """WHERE clauses for submissions held by a low URLScan score that nobody has reviewed yet."""
-    return (
+    """WHERE clauses for submissions held by a low URLScan score that nobody has reviewed yet
+    (minus anything auto-deny covers: that is denied, not reviewed)."""
+    clauses = (
         Submission.urlscan_score.is_not(None),
         Submission.urlscan_score < get_setting("urlscan_score_review_threshold"),
         Submission.urlscan_score_reviewed.is_(False),
     )
+    auto_deny = get_setting("urlscan_auto_deny_threshold")
+    return clauses if auto_deny is None else (*clauses, Submission.urlscan_score > auto_deny)
 
 
 def review_count(ctf_id: int) -> int:
