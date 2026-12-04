@@ -97,6 +97,32 @@ def create_submission(user: User, ctf: CTF, prepared: PreparedSubmission, ip: st
 
 # ---------------------------------------------------------------- queries
 
+def held_for_review() -> tuple:
+    """WHERE clauses for submissions held by a low URLScan score that nobody has reviewed yet."""
+    return (
+        Submission.urlscan_score.is_not(None),
+        Submission.urlscan_score < get_setting("urlscan_score_review_threshold"),
+        Submission.urlscan_score_reviewed.is_(False),
+    )
+
+
+def review_count(ctf_id: int) -> int:
+    return db.session.scalar(
+        select(func.count(Submission.id)).where(Submission.ctf_id == ctf_id, *held_for_review())
+    ) or 0
+
+
+def review_queue(ctf_id: int, *, after: int = 0, limit: int = 10) -> list[Submission]:
+    """Held submissions, oldest first, after a submission id (the client's cursor)."""
+    return list(db.session.scalars(
+        select(Submission)
+        .where(Submission.ctf_id == ctf_id, Submission.id > after, *held_for_review())
+        .options(selectinload(Submission.wallets), joinedload(Submission.user), joinedload(Submission.intel))
+        .order_by(Submission.id)
+        .limit(limit)
+    ))
+
+
 def points_by_submission(submission_ids: list[int]) -> dict[int, int]:
     if not submission_ids:
         return {}
@@ -196,11 +222,7 @@ def feed_rows(
                                    other.user_id != Submission.user_id).exists()
         )
     elif status == "needs_review":
-        stmt = stmt.where(
-            Submission.urlscan_score.is_not(None),
-            Submission.urlscan_score < get_setting("urlscan_score_review_threshold"),
-            Submission.urlscan_score_reviewed.is_(False),
-        )
+        stmt = stmt.where(*held_for_review())
     if user_id is not None:
         stmt = stmt.where(Submission.user_id == user_id)
     stmt = stmt.order_by(Submission.created_at.desc(), Submission.id.desc()).limit(limit).offset(offset)

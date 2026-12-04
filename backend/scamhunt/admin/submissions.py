@@ -7,11 +7,13 @@ from flask import abort, current_app, jsonify, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import select
 
+from ..enrichment.urlscan import review_summary
 from ..extensions import db
 from ..models import AuditLog, DomainIntel, ScoreEvent, Submission, SubmissionWallet
 from ..services.enrichment import reset_enrichment
 from ..services.leaderboard import all_ctfs, ctf_for_view
 from ..services.scoring import (
+    DEFAULT_DENY_REASON,
     approve_urlscan_score,
     deny_urlscan_score,
     invalidate_submission,
@@ -20,6 +22,7 @@ from ..services.scoring import (
     set_submission_total,
     set_wallet_status,
     submission_total,
+    undo_urlscan_review,
 )
 from ..services.submissions import (
     cross_user_wallet_finders,
@@ -28,6 +31,8 @@ from ..services.submissions import (
     feed_rows,
     other_finders_of_domain,
     points_by_wallet,
+    review_count,
+    review_queue,
 )
 from ..tasks_client import enqueue_enrichment
 from ..validation.wallets import CHAINS
@@ -159,20 +164,67 @@ def edit_score(submission_id: int):
 
 @bp.route("/submissions/<int:submission_id>/review-urlscan/<decision>", methods=["POST"])
 def review_urlscan(submission_id: int, decision: str):
-    submission = _submission_or_404(submission_id)
+    if decision not in ("approve", "deny", "undo"):
+        abort(404)
+    # Row lock: if two admins decide at once, the second waits, then sees the first decision.
+    submission = db.session.get(Submission, submission_id, with_for_update=True, populate_existing=True)
+    if submission is None:
+        abort(404)
     fallback = url_for(".submission_detail", submission_id=submission_id)
     actor = current_user._get_current_object()
-    if decision == "approve":
+    if decision == "undo":
+        if not undo_urlscan_review(submission, actor=actor):
+            return done(f"Submission #{submission_id} has no URLScan review to undo.", category="error",
+                        fallback=fallback)
+        message = f"Review of submission #{submission_id} undone; it is back in the queue."
+    elif submission.urlscan_score_reviewed or not score_is_blocked(submission):
+        return done(f"Submission #{submission_id} was already reviewed by someone else — skipped.",
+                    category="warning", fallback=fallback, extra={"skipped": True, **_row_payload(submission_id)})
+    elif decision == "approve":
         approve_urlscan_score(submission, actor=actor)
         message = f"URLScan score for submission #{submission_id} approved."
-    elif decision == "deny":
-        deny_urlscan_score(submission, actor=actor)
-        message = f"Submission #{submission_id} denied and invalidated."
     else:
-        abort(404)
+        deny_urlscan_score(submission, actor=actor, reason=reason_from_form(False))
+        message = f"Submission #{submission_id} denied and invalidated."
     db.session.commit()
-    return done(message, fallback=fallback,
-                extra=_row_payload(submission_id))
+    extra = {**_row_payload(submission_id), "remaining": review_count(submission.ctf_id)}
+    if decision == "undo":
+        extra["card_html"] = _review_card(submission)
+    return done(message, fallback=fallback, extra=extra)
+
+
+# ------------------------------------------------------------ review queue
+
+REVIEW_BATCH = 10
+
+
+def _card_context() -> dict:
+    return {"review_summary": review_summary, "points_by_wallet": points_by_wallet, "chains": CHAINS,
+            "deny_reason": DEFAULT_DENY_REASON, "urlscan_base": current_app.config["URLSCAN_BASE_URL"]}
+
+
+def _review_card(submission: Submission) -> str:
+    return render_template("admin/_review_card.html", s=submission, **_card_context())
+
+
+@bp.route("/review")
+def review():
+    ctf = ctf_for_view(request.args.get("ctf", type=int))
+    items = review_queue(ctf.id, limit=REVIEW_BATCH) if ctf else []
+    return render_template("admin/review.html", ctf=ctf, ctfs=all_ctfs(), items=items,
+                           remaining=review_count(ctf.id) if ctf else 0, **_card_context())
+
+
+@bp.route("/api/review-queue")
+def review_queue_updates():
+    """The next held submissions after `after`, as rendered cards (the review page's buffer)."""
+    ctf = ctf_for_view(request.args.get("ctf", type=int))
+    if ctf is None:
+        return jsonify(items=[], remaining=0)
+    limit = min(max(request.args.get("limit", REVIEW_BATCH, type=int), 1), 50)
+    items = review_queue(ctf.id, after=request.args.get("after", 0, type=int), limit=limit)
+    return jsonify(remaining=review_count(ctf.id),
+                   items=[{"id": s.id, "html": _review_card(s)} for s in items])
 
 
 @bp.route("/submissions/<int:submission_id>/reenrich", methods=["POST"])

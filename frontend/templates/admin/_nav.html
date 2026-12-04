@@ -1,6 +1,7 @@
 {% set admin_links = [
   ('admin.index', 'Overview', ('admin.index',)),
   ('admin.feed', 'Submissions', ('admin.feed', 'admin.submission_detail')),
+  ('admin.review', 'Review queue', ('admin.review',)),
   ('admin.users', 'Users', ('admin.users', 'admin.user_detail', 'admin.reset_user_password')),
   ('admin.ctf_settings', 'CTF', ('admin.ctf_settings',)),
   ('admin.scoring', 'Scoring', ('admin.scoring',)),
@@ -10,6 +11,7 @@
 ] %}
 <nav class="subnav" aria-label="Admin sections">
   {% for endpoint, label, active in admin_links %}
-  <a href="{{ url_for(endpoint) }}" {% if request.endpoint in active %}aria-current="page"{% endif %}>{{ label }}</a>
+  <a href="{{ url_for(endpoint) }}" {% if request.endpoint in active %}aria-current="page"{% endif %}>{{ label }}
+    {%- if endpoint == 'admin.review' %}{% set n = review_pending_count() %}{% if n %} <span class="badge badge-warn" data-review-badge>{{ n }}</span>{% endif %}{% endif %}</a>
   {% endfor %}
 </nav>

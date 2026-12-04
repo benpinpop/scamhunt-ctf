@@ -161,6 +161,52 @@ def domain_age_days(data: dict | None) -> int | None:
     return None
 
 
+def _dict(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value: Any, limit: int = 300) -> str | None:
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    return str(value)[:limit] or None
+
+
+def review_summary(data: dict | None) -> dict[str, Any]:
+    """Triage facts from a result JSON for the admin review queue. Never raises on odd
+    payloads; every value is a short plain string (or list of them) for autoescaped templates."""
+    data = _dict(data)
+    page, task, verdicts = _dict(data.get("page")), _dict(data.get("task")), _dict(data.get("verdicts"))
+    labels: dict[str, list[str]] = {"categories": [], "brands": [], "tags": []}
+    sources = [_dict(verdicts.get(s)) for s in ("overall", "urlscan", "engines", "community")] + [{"tags": task.get("tags")}]
+    for source in sources:
+        for key, found in labels.items():
+            items = source.get(key)
+            for item in items if isinstance(items, list) else []:
+                if isinstance(item, dict):  # brands are objects like {"key": ..., "name": ...}
+                    item = item.get("name") or item.get("key")
+                text = _text(item, 80)
+                if text and text not in found and len(found) < 15:
+                    found.append(text)
+    overall = _dict(verdicts.get("overall"))
+    asn = " ".join(filter(None, (_text(page.get("asn")), _text(page.get("asnname")))))
+    final_url = _text(page.get("url"), 500)
+    submitted_url = _text(task.get("url"), 500)
+    return {
+        "malicious": overall.get("malicious") if isinstance(overall.get("malicious"), bool) else None,
+        "overall_score": _text(overall.get("score")),
+        **labels,
+        "title": _text(page.get("title")),
+        "ip": _text(page.get("ip")),
+        "asn": asn or None,
+        "country": _text(page.get("country")),
+        "server": _text(page.get("server")),
+        "status": _text(page.get("status")),
+        "tls_issuer": _text(page.get("tlsIssuer")),
+        "redirected": _text(page.get("redirected")),
+        "final_url": final_url if final_url != submitted_url else None,
+    }
+
+
 def verdict_score(data: dict | None) -> int | None:
     """Return URLScan's verdict engine score when the payload contains one."""
     score = (((data or {}).get("verdicts") or {}).get("engines") or {}).get("score")

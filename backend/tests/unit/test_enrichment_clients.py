@@ -95,6 +95,25 @@ def test_verdict_score():
     assert us.verdict_score({}) is None
 
 
+def test_review_summary_reads_odd_json_defensively():
+    for odd in (None, {}, [], "x", {"page": [], "verdicts": "x", "task": None},
+                {"verdicts": {"overall": {"brands": [None, 3, {"x": 1}], "tags": "phishing"}}}):
+        summary = us.review_summary(odd)
+        assert summary["title"] is None and summary["brands"] in ([], ["3"])
+    summary = us.review_summary({
+        "task": {"url": "https://a.example/", "tags": ["crypto", "crypto"]},
+        "page": {"url": "https://b.example/x", "title": "<b>Win</b>", "asn": "AS13335", "asnname": "CLOUDFLARENET",
+                 "country": "US", "ip": "203.0.113.5", "redirected": "off-domain"},
+        "verdicts": {"overall": {"malicious": True, "score": 100, "categories": ["phishing"],
+                                 "brands": [{"key": "binance", "name": "Binance"}]},
+                     "urlscan": {"categories": ["phishing", "cryptoscam"]}},
+    })
+    assert summary["malicious"] is True and summary["overall_score"] == "100"
+    assert summary["categories"] == ["phishing", "cryptoscam"] and summary["brands"] == ["Binance"]
+    assert summary["tags"] == ["crypto"] and summary["title"] == "<b>Win</b>"
+    assert summary["asn"] == "AS13335 CLOUDFLARENET" and summary["final_url"] == "https://b.example/x"
+
+
 def test_sanitize_json_removes_nul_characters_recursively():
     payload = {"body\x00key": ["prefix\x00suffix", {"nested": "\x00"}]}
     assert us.sanitize_json(payload) == {"bodykey": ["prefixsuffix", {"nested": ""}]}

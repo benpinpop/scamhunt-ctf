@@ -1,0 +1,85 @@
+{# One held submission in the URLScan review queue. Everything external is autoescaped; no |safe. #}
+{% from "partials/_ui.html" import live_badge %}
+{% set intel = s.intel %}
+{% set summary = review_summary(intel.urlscan_result_json if intel else none) %}
+{% set wallet_points = points_by_wallet(s.id) %}
+{% set shot = intel.urlscan_screenshot_url if intel and intel.urlscan_screenshot_url and intel.urlscan_screenshot_url.startswith('https://') else '' %}
+<article class="card review-card" data-review-card data-id="{{ s.id }}" data-domain="{{ s.domain }}" data-shot="{{ shot }}" tabindex="-1"
+         aria-label="Submission #{{ s.id }}: {{ s.domain }}">
+  <div class="review-grid">
+    <div class="review-shot{{ '' if shot else ' is-missing' }}" data-shot-wrap>
+      {% if shot %}
+      <button type="button" class="review-zoom" data-zoom aria-label="Enlarge screenshot of {{ s.domain }}">
+        <img src="{{ shot }}" alt="URLScan screenshot of {{ s.domain }}" loading="lazy" referrerpolicy="no-referrer">
+      </button>
+      {% endif %}
+      <p class="review-shot-empty muted">No screenshot available</p>
+    </div>
+
+    <div class="review-facts">
+      <p class="eyebrow">Submission #{{ s.id }}</p>
+      <h2 class="review-domain mono break">{{ s.domain }}</h2>
+      {% if s.site_url != s.domain %}<p class="mono small muted break">{{ s.site_url }}</p>{% endif %}
+      <p class="badges">
+        <span class="badge badge-bad">URLScan {{ s.urlscan_score }} &lt; {{ urlscan_score_review_threshold }}</span>
+        {% if s.enrichment_status == 'complete' %}{{ live_badge(s.dns_is_live) }}{% endif %}
+        {% if s.status == 'invalidated' %}<span class="badge badge-bad">Invalidated</span>{% endif %}
+        {% if summary.malicious %}<span class="badge badge-warn">URLScan: malicious</span>{% endif %}
+      </p>
+      <dl class="kv">
+        <div><dt>Submitted by</dt><dd><a href="{{ url_for('admin.user_detail', user_id=s.user_id) }}">{{ s.user.username }}</a>
+          <span class="muted small">{{ s.created_at|localdt }}</span></dd></div>
+        <div><dt>Domain age</dt><dd>{% if s.domain_age_days is not none %}{{ s.domain_age_days }} days{% else %}unknown{% endif %}
+          {% if intel and intel.domain_created_at %}<span class="muted small">registered {{ intel.domain_created_at|localdt('%Y-%m-%d') }}{% if intel.domain_age_source %} via {{ intel.domain_age_source }}{% endif %}</span>{% endif %}</dd></div>
+        <div><dt>URLScan scan</dt><dd>{{ intel.urlscan_scan_time|localdt if intel else '—' }}
+          {% if intel and intel.urlscan_uuid %}· <a href="{{ urlscan_base }}/result/{{ intel.urlscan_uuid }}/" target="_blank" rel="noopener noreferrer">open result</a>{% endif %}</dd></div>
+        {% if summary.title %}<div><dt>Page title</dt><dd class="break">{{ summary.title }}</dd></div>{% endif %}
+        {% if summary.final_url %}<div><dt>Landed on</dt><dd class="mono small break">{{ summary.final_url }}{% if summary.redirected %} <span class="muted">({{ summary.redirected }} redirect)</span>{% endif %}</dd></div>{% endif %}
+        {% if summary.ip or summary.asn or summary.country %}<div><dt>Server</dt><dd class="small">
+          {{ [summary.ip, summary.asn, summary.country, summary.server]|select|join(' · ') }}</dd></div>{% endif %}
+        {% if summary.tls_issuer %}<div><dt>TLS issuer</dt><dd class="small">{{ summary.tls_issuer }}</dd></div>{% endif %}
+        {% for label, key in [('Categories', 'categories'), ('Brands', 'brands'), ('Tags', 'tags')] %}{% if summary[key] %}
+        <div><dt>{{ label }}</dt><dd><span class="badges">{% for item in summary[key] %}<span class="badge badge-muted">{{ item }}</span>{% endfor %}</span></dd></div>
+        {% endif %}{% endfor %}
+      </dl>
+
+      <h3 class="review-sub">Wallets</h3>
+      {% if not s.wallets %}<p class="muted small">No wallets.</p>{% else %}
+      <ul class="review-wallets">
+        {% for w in s.wallets %}
+        <li>
+          <span class="small muted">{{ chains.get(w.chain, w.chain) }}{% if w.status == 'invalidated' %} · invalidated{% endif %}
+            {% if w.id in wallet_points %} · {{ wallet_points[w.id] }} pts{% endif %}</span>
+          <span class="review-wallet-row">
+            <code class="mono break">{{ w.address }}</code>
+            <button type="button" class="btn btn-ghost btn-xs" data-copy="{{ w.address }}" aria-label="Copy {{ chains.get(w.chain, w.chain) }} address">Copy</button>
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="review-actions">
+    <form method="post" action="{{ url_for('admin.review_urlscan', submission_id=s.id, decision='approve') }}" data-review="approve">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ url_for('admin.review') }}">
+      <button class="btn btn-primary review-btn">Valid <kbd>A</kbd></button>
+    </form>
+    <form method="post" action="{{ url_for('admin.review_urlscan', submission_id=s.id, decision='deny') }}" data-review="deny">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ url_for('admin.review') }}">
+      <input type="hidden" name="reason" value="{{ deny_reason }}">
+      <button class="btn btn-danger review-btn">Invalid <kbd>D</kbd></button>
+    </form>
+    <form method="post" action="{{ url_for('admin.review_urlscan', submission_id=s.id, decision='undo') }}" data-review="undo" hidden>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    </form>
+    <details class="review-reason">
+      <summary class="small">Custom reason</summary>
+      <input class="input input-sm" data-custom-reason maxlength="1000" placeholder="Overrides “{{ deny_reason }}”"
+             aria-label="Custom reason for marking #{{ s.id }} invalid">
+    </details>
+  </div>
+</article>

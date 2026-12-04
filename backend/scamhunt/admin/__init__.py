@@ -9,10 +9,21 @@ from sqlalchemy import func, select, text
 from ..extensions import db
 from ..models import Submission, SubmissionWallet, User
 from ..services.ctfs import get_active_ctf
+from ..services.leaderboard import ctf_for_view
 from ..services.settings import get_setting
+from ..services.submissions import review_count
 from ..validation.redirects import safe_redirect_target
 
 bp = Blueprint("admin", __name__)
+
+
+@bp.context_processor
+def review_badge():
+    # A callable, so only full pages (which include _nav.html) pay for the count query.
+    def review_pending_count() -> int:
+        shown = ctf_for_view(None)
+        return review_count(shown.id) if shown else 0
+    return {"review_pending_count": review_pending_count}
 
 
 @bp.before_request
@@ -91,15 +102,7 @@ def index():
             select(Submission.enrichment_status, func.count(Submission.id))
             .where(Submission.ctf_id == active.id).group_by(Submission.enrichment_status)
         ).all())
-        threshold = get_setting("urlscan_score_review_threshold")
-        awaiting_review = db.session.scalar(
-            select(func.count(Submission.id)).where(
-                Submission.ctf_id == active.id,
-                Submission.urlscan_score.is_not(None),
-                Submission.urlscan_score < threshold,
-                Submission.urlscan_score_reviewed.is_(False),
-            )
-        ) or 0
+        awaiting_review = review_count(active.id)
     has_key = bool(get_setting("urlscan_api_key"))
     checks = {
         "Database": _check_database(),

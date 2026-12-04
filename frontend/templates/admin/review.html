@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "partials/_ui.html" import ctf_picker %}
+{% block title %}Review queue · Admin{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/admin.js') }}?v={{ app_version }}" defer></script>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">URLScan review queue</h1>
+    <p class="muted">{% if ctf %}{{ ctf.name }} · {% endif %}<strong data-remaining>{{ remaining }}</strong> remaining
+      <span class="small" data-up-next></span></p>
+  </div>
+  {{ ctf_picker(ctf, ctfs, 'admin.review') }}
+</div>
+{% include "admin/_nav.html" %}
+
+<p class="hint review-keys"><kbd>A</kbd>/<kbd>→</kbd> valid · <kbd>D</kbd>/<kbd>←</kbd> invalid · <kbd>Z</kbd> undo last decision</p>
+
+<div class="review-stack" data-review-queue
+     data-src="{{ url_for('admin.review_queue_updates', ctf=ctf.id) if ctf else '' }}"
+     data-after="{{ items[-1].id if items else 0 }}">
+  {% for s in items %}{% include "admin/_review_card.html" %}{% endfor %}
+</div>
+
+<section class="card review-empty" data-review-empty {% if items %}hidden{% endif %}>
+  <h2 class="card-title">All caught up</h2>
+  <p class="muted">No submissions are waiting for a URLScan review.</p>
+  <p><a class="btn btn-ghost btn-sm" href="{{ url_for('admin.feed', ctf=ctf.id if ctf else none) }}">Back to submissions</a></p>
+</section>
+{% endblock %}

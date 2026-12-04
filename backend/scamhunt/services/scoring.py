@@ -14,11 +14,13 @@ from sqlalchemy.orm import selectinload
 
 from ..audit import record_audit
 from ..extensions import db
-from ..models import CTF, ScoreEvent, ScoringConfig, Submission, SubmissionWallet, User
+from ..models import CTF, AuditLog, ScoreEvent, ScoringConfig, Submission, SubmissionWallet, User
 from ..scoring.rules import SubmissionFacts, WalletFacts, compute_targets, total
 from .settings import get_setting
 
 ADJUSTMENT = "adjustment"
+DEFAULT_DENY_REASON = "Not a cryptoscam"
+UNDO_NOTE = "URLScan review undone"
 _COMPONENT_ORDER = {"website": 0, "bonus_not_on_urlscan": 1, "bonus_new_domain": 2, "wallet": 3}
 
 
@@ -76,13 +78,52 @@ def approve_urlscan_score(submission: Submission, *, actor: User, reason: str | 
     )
 
 
-def deny_urlscan_score(submission: Submission, *, actor: User) -> None:
+def deny_urlscan_score(submission: Submission, *, actor: User, reason: str | None = None) -> None:
     """Deny a low URLscan score by invalidating the submission."""
     if not score_is_blocked(submission):
         return
+    reason = reason or DEFAULT_DENY_REASON
+    was_active = submission.status == Submission.STATUS_ACTIVE
     submission.urlscan_score_reviewed = True
     submission.urlscan_score_approved = False
-    invalidate_submission(submission, actor=actor, reason="This site is not a cryptoscam.")
+    invalidate_submission(submission, actor=actor, reason=reason)
+    # "invalidated" tells undo whether this denial (rather than an earlier admin action) invalidated it.
+    record_audit(
+        "submission.urlscan_score_review", actor=actor, target_type="submission", target_id=submission.id,
+        target_label=submission.domain, ctf_id=submission.ctf_id,
+        old_value={"urlscan_score": submission.urlscan_score},
+        new_value={"urlscan_score_reviewed": True, "approved": False, "invalidated": was_active}, reason=reason,
+    )
+
+
+def undo_urlscan_review(submission: Submission, *, actor: User) -> bool:
+    """Put a reviewed low-score submission back in the review queue; False if it wasn't reviewed."""
+    if not submission.urlscan_score_reviewed:
+        return False
+    approved = submission.urlscan_score_approved
+    last_review = db.session.scalar(
+        select(AuditLog.new_value).where(
+            AuditLog.target_type == "submission", AuditLog.target_id == submission.id,
+            AuditLog.action == "submission.urlscan_score_review",
+        ).order_by(AuditLog.id.desc()).limit(1)
+    ) or {}
+    before = submission_total(submission.id)
+    submission.urlscan_score_reviewed = False
+    submission.urlscan_score_approved = False
+    if not approved and last_review.get("invalidated") and submission.status == Submission.STATUS_INVALIDATED:
+        reinstate_submission(submission, actor=actor, reason=UNDO_NOTE)  # re-blocked, so it stays at 0
+    else:
+        apply_score(submission, cause="rescored", actor=actor, note=UNDO_NOTE)  # withdraws released points
+        db.session.flush()
+    record_audit(
+        "submission.urlscan_score_review_undo", actor=actor, target_type="submission", target_id=submission.id,
+        target_label=submission.domain, ctf_id=submission.ctf_id,
+        old_value={"urlscan_score_reviewed": True, "approved": approved, "points": before},
+        new_value={"urlscan_score_reviewed": False, "status": submission.status,
+                   "points": submission_total(submission.id)},
+        reason=UNDO_NOTE,
+    )
+    return True
 
 
 def component_points(submission_id: int) -> dict[tuple[str, int | None], int]:
